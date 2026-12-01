@@ -456,6 +456,10 @@ async function listBoard() {
   await writer.write(enc.encode('HEALTH\n'));
   const health = await waitLine(['up='], 4000);
   if (!health) throw new Error('the board did not answer HEALTH');
+  // HEALTH prints several more lines and then its own DONE. Read through it:
+  // left in the buffer, that DONE ended the LS below before a single file was
+  // listed, and every card read as empty.
+  if (!await waitFor('DONE', 4000)) throw new Error('HEALTH did not finish');
   if (!/\bsd=1\b/.test(health)) return null;
 
   await writer.write(enc.encode('LS\n'));
