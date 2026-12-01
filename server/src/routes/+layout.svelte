@@ -9,6 +9,9 @@
   <footer>
     TamaPoke online Pokedex &middot; a personal, non-commercial fan project.
     Sprites from the <a href="https://sprites.pmdcollab.org/">PMD SpriteCollab</a> (CC BY-NC 4.0).
+    Gym badges by Stephen Griffiths, <a href="https://github.com/SteGriff/pokemon-badges">SteGriff/pokemon-badges</a>
+    (CC BY 3.0), and Kalos badges by
+    <a href="https://www.deviantart.com/marilltachiquin/art/Simple-Kalos-Region-Badges-Pokemon-X-Y-410369360">MarillTachiquin</a>.
     Pok&eacute;mon is &copy; Nintendo / Creatures / GAME FREAK; this site is not affiliated with them.
   </footer>
 </div>

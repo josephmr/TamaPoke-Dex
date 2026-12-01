@@ -3,10 +3,14 @@
 sources the firmware is built from -- never a second hand-kept copy.
 
 Writes into server/static/dex/:
-  dex.json   regions, species names (EN plus the DE/FR the panel shows), and
-             each gym region's ladder (leader names) for the badge rows
+  dex.json   regions, species names (EN plus the DE/FR the panel shows),
+             each gym region's ladder (leader names and types) and the type
+             colours, for the badge strip
   sheet.png  every species' 40x40 gallery thumbnail, in dex order, CELL px a
              cell, COLS to a row -- the exact art the board's Pokedex shows
+  badges.png the board's gym badges (badges.h), 8 to a row, one row per region
+             that HAS art; a region past BADGE_REGIONS gets none, never another
+             region's (see badgeArtFor() in TamaPoke.ino)
 
 The thumbnails come from thumbs.bin (format TPTH, see make_thumbs.py). It is
 read from tools/sdcard/mons/thumbs.bin if present, else out of the Kanto pack
@@ -56,14 +60,38 @@ def localized_names():
 
 
 # ------------------------------------------------------------- trainers ----
+def type_enum():
+    """dex.h's PkType enum -> {'T_NORMAL': 0, ...}, in declaration order."""
+    src = open(os.path.join(ROOT, 'dex.h'), encoding='utf-8').read()
+    body = re.search(r'enum PkType : uint8_t \{(.*?)\}', src, re.S).group(1)
+    # implicit values only: T_NONE = 255 is a sentinel, not a type
+    names = re.findall(r'\b(T_\w+)\s*(?=,|$)', body)
+    count = int(re.search(r'#define TYPE_COUNT (\d+)', src).group(1))
+    if len(names) != count:
+        raise SystemExit(f'dex.h: {len(names)} types in PkType, TYPE_COUNT is {count}')
+    return {n: i for i, n in enumerate(names)}
+
+
+def type_colors(count):
+    """types.h TYPE_COL (RGB565) -> ['#rrggbb', ...], indexed by type."""
+    src = open(os.path.join(ROOT, 'types.h'), encoding='utf-8').read()
+    body = re.search(r'TYPE_COL\[TYPE_COUNT\]\s*=\s*\{(.*?)\};', src, re.S).group(1)
+    body = re.sub(r'//[^\n]*', '', body)
+    vals = [int(v, 16) for v in re.findall(r'0x[0-9A-Fa-f]+', body)]
+    if len(vals) < count:
+        raise SystemExit(f'types.h: TYPE_COL has {len(vals)} colours, expected {count}')
+    return ['#%02x%02x%02x' % rgb565(v) for v in vals[:count]]
+
+
 def ladders():
-    """trainers.h -> [{region, leaders: [{name, title}]}] in TRAINER_SETS order."""
+    """trainers.h -> [{region, leaders: [{name, title, type}]}] in TRAINER_SETS order."""
     src = open(os.path.join(ROOT, 'trainers.h'), encoding='utf-8').read()
     gyms = int(re.search(r'#define TRAINER_GYMS (\d+)', src).group(1))
+    types = type_enum()
     tables = {}
     for m in re.finditer(r'static const Trainer (TRAINERS_\w+)\[TRAINER_COUNT\]\s*=\s*\{(.*?)\n\};', src, re.S):
-        tables[m.group(1)] = [{'name': n, 'title': t}
-                              for n, t in re.findall(r'^\s*\{\s*"([^"]*)",\s*"([^"]*)"', m.group(2), re.M)]
+        tables[m.group(1)] = [{'name': n, 'title': t, 'type': types[ty]}
+                              for n, t, ty in re.findall(r'^\s*\{\s*"([^"]*)",\s*"([^"]*)",\s*(T_\w+)', m.group(2), re.M)]
     sets = re.search(r'TRAINER_SETS\[GYM_REGIONS\]\s*=\s*\{(.*?)\n\};', src, re.S).group(1)
     out = []
     for table, region in re.findall(r'\{\s*(TRAINERS_\w+),\s*"([^"]+)"\s*\}', sets):
@@ -129,6 +157,42 @@ def sheet(buf):
     return W, H, px, drawn
 
 
+# ---------------------------------------------------------------- badges ----
+def badge_sheet():
+    """badges.h -> (BADGE_PX, BADGE_REGIONS, W, H, RGBA): BADGES_ART[region][i] drawn into a
+    grid of BADGE_PX cells, 8 to a row. Index 0xFF is transparent."""
+    src = open(os.path.join(ROOT, 'badges.h'), encoding='utf-8').read()
+    size = int(re.search(r'#define BADGE_PX (\d+)', src).group(1))
+    regions = int(re.search(r'#define BADGE_REGIONS (\d+)', src).group(1))
+    arrays = {}
+    for m in re.finditer(r'static const uint(?:16|8)_t (\w+)\[\d+\]\s*=\s*\{(.*?)\};', src, re.S):
+        arrays[m.group(1)] = [int(v, 0) for v in re.findall(r'0x[0-9A-Fa-f]+|\d+', m.group(2))]
+    table = re.search(r'BADGES_ART\[BADGE_REGIONS\]\[(\d+)\]\s*=\s*\{(.*?)\n\};', src, re.S)
+    per = int(table.group(1))
+    rows = re.findall(r'^\s*\{(.*?)\},\s*$', table.group(2), re.M)
+    if len(rows) != regions:
+        raise SystemExit(f'badges.h: BADGES_ART has {len(rows)} rows, expected {regions}')
+    W, H = per * size, regions * size
+    px = bytearray(W * H * 4)
+    for r, row in enumerate(rows):
+        pairs = re.findall(r'\{\s*(\w+_PAL),\s*(\w+_IDX)\s*\}', row)
+        if len(pairs) != per:
+            raise SystemExit(f'badges.h: region {r} has {len(pairs)} badges, expected {per}')
+        for i, (pal_name, idx_name) in enumerate(pairs):
+            pal = [rgb565(v) for v in arrays[pal_name]]
+            idx = arrays[idx_name]
+            if len(idx) != size * size:
+                raise SystemExit(f'badges.h: {idx_name} has {len(idx)} pixels, expected {size * size}')
+            for y in range(size):
+                for x in range(size):
+                    v = idx[y * size + x]
+                    if v == 0xFF or v >= len(pal):
+                        continue
+                    o = ((r * size + y) * W + i * size + x) * 4
+                    px[o:o + 4] = bytes((*pal[v], 255))
+    return size, regions, W, H, px
+
+
 def write_png(path, W, H, px):
     raw = b''.join(b'\x00' + bytes(px[y * W * 4:(y + 1) * W * 4]) for y in range(H))
 
@@ -159,7 +223,10 @@ def main():
                 s[lang] = names[lang][d]
         species.append(s)
     gyms, ladder = ladders()
+    types = type_enum()
     write_png(os.path.join(OUT, 'sheet.png'), W, H, px)
+    bpx, bregions, BW, BH, bpix = badge_sheet()
+    write_png(os.path.join(OUT, 'badges.png'), BW, BH, bpix)
     data = {
         'dexCount': DEX_COUNT,
         'cell': CELL,
@@ -167,12 +234,16 @@ def main():
         'regions': [{'name': n, 'lo': lo, 'hi': hi} for n, lo, hi, _ in REGIONS],
         'gyms': gyms,
         'ladders': ladder,
+        'badgePx': bpx,
+        'badgeRegions': bregions,
+        'typeColors': type_colors(len(types)),
         'species': species,
     }
     with open(os.path.join(OUT, 'dex.json'), 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
     print(f'dex.json: {DEX_COUNT} species, {len(REGIONS)} regions, {len(ladder)} ladders')
     print(f'sheet.png: {W}x{H}, {len(drawn)} thumbnails drawn')
+    print(f'badges.png: {BW}x{BH}, {bregions} regions with art of {len(ladder)} ladders')
     if len(drawn) < DEX_COUNT * 0.9:
         raise SystemExit(f'only {len(drawn)}/{DEX_COUNT} thumbnails -- is thumbs.bin stale?')
 

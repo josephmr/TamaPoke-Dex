@@ -3,7 +3,7 @@
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { settings } from '$lib/settings.svelte.js';
-  import { DEX, speciesName, hasArt, spriteStyle, bitsFromB64, has, popcount16 } from '$lib/dexdata.js';
+  import { DEX, speciesName, hasArt, spriteStyle, bitsFromB64, has, badgeArt, badgeStyle } from '$lib/dexdata.js';
 
   let { data } = $props();
   const d = $derived(data.dex);
@@ -12,6 +12,24 @@
 
   const lang = $derived(settings.lang);
   let filter = $state('all'); // all | caught | missing | shiny
+
+  // The badge strip: only what has been EARNED, grouped by region. Bits 0..gyms-1
+  // are the gym badges; the last leader is the champion, shown as a trophy.
+  // A badge won only on hard still counts as earned, with the halo.
+  const badgeGroups = $derived(
+    DEX.ladders
+      .map((lad, r) => {
+        const b = d.badges[r] || { easy: 0, hard: 0 };
+        const won = b.easy | b.hard;
+        const items = [];
+        for (let k = 0; k < DEX.gyms && k < lad.leaders.length; k++)
+          if ((won >> k) & 1) items.push({ k, L: lad.leaders[k], hard: !!((b.hard >> k) & 1) });
+        const c = lad.leaders.length - 1;
+        const champ = c >= DEX.gyms && (won >> c) & 1 ? { L: lad.leaders[c], hard: !!((b.hard >> c) & 1) } : null;
+        return { r, region: lad.region, art: badgeArt(r), items, champ };
+      })
+      .filter((g) => g.items.length || g.champ)
+  );
 
   // ?view=timeline, so the timeline can be linked to directly
   const view = $derived(page.url.searchParams.get('view') === 'timeline' ? 'timeline' : 'dex');
@@ -161,33 +179,34 @@
     <div><span class="big gold">{totalShiny}</span><br />shiny</div>
     <div><span class="big">{d.medals}</span><br />medals</div>
   </div>
+  {#if badgeGroups.length}
+    <div class="badgestrip" aria-label="Badges">
+      {#each badgeGroups as g}
+        <span class="bgroup">
+          {#each g.items as it}
+            {@const tip = `${it.L.name} · ${it.L.title} (${g.region})${it.hard ? ' · hard' : ''}`}
+            {#if g.art}
+              <span class="badge" class:hard={it.hard} title={tip} role="img" aria-label={tip}
+                style={badgeStyle(g.r, it.k)}></span>
+            {:else}
+              <span class="badge disc" class:hard={it.hard} title={tip} role="img" aria-label={tip}>
+                <span style={`background:${DEX.typeColors[it.L.type] || '#888'}`}></span>
+              </span>
+            {/if}
+          {/each}
+          {#if g.champ}
+            {@const tip = `Beat the ${g.region} champion (${g.champ.L.name})${g.champ.hard ? ' · hard' : ''}`}
+            <span class="badge champ" class:hard={g.champ.hard} title={tip} role="img" aria-label={tip}>&#127942;</span>
+          {/if}
+        </span>
+      {/each}
+    </div>
+  {/if}
   <div class="actions">
     <button onclick={share}>{copied ? 'Link copied' : 'Share'}</button>
   </div>
 </header>
 
-{#if d.badges.some((b) => b && (b.easy || b.hard))}
-  <section class="card badges">
-    <h2>Badges</h2>
-    <div class="ladders">
-      {#each DEX.ladders as lad, i}
-        {@const b = d.badges[i] || { easy: 0, hard: 0 }}
-        <div class="ladder">
-          <span class="rname">{lad.region}</span>
-          <span class="pips">
-            {#each lad.leaders as L, k}
-              {@const won = (b.easy >> k) & 1}
-              {@const hard = (b.hard >> k) & 1}
-              <span class="pip" class:won class:hard class:gap={k === DEX.gyms}
-                title={`${L.name} (${L.title})${hard ? ' - hard' : won ? '' : ' - not yet'}`}></span>
-            {/each}
-          </span>
-          <span class="cnt">{popcount16(b.easy)}/{lad.leaders.length}</span>
-        </div>
-      {/each}
-    </div>
-  </section>
-{/if}
 
 <div class="toolbar">
   <div class="tabs" role="tablist" aria-label="View">
@@ -326,16 +345,17 @@
   }
   button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
-  .badges h2 { margin: 0 0 10px; font-size: 16px; }
-  .ladders { display: grid; gap: 6px; }
-  .ladder { display: grid; grid-template-columns: 80px 1fr auto; gap: 10px; align-items: center; font-size: 13px; }
-  .rname { font-weight: 600; }
-  .pips { display: flex; gap: 5px; flex-wrap: wrap; }
-  .pip { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); box-sizing: border-box; }
-  .pip.gap { margin-left: 8px; }
-  .pip.won { background: var(--ok); border-color: var(--ok); }
-  .pip.hard { box-shadow: 0 0 0 2px var(--gold); }
-  .cnt { color: var(--muted); }
+  /* earned badges: the board's own 32px art, a region per group */
+  .badgestrip { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  .bgroup { display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge {
+    width: 32px; height: 32px; flex: none; border-radius: 50%;
+    image-rendering: pixelated; display: grid; place-items: center;
+  }
+  /* beaten on hard: a gold ring, as the board draws concentric gold circles */
+  .badge.hard { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--gold); }
+  .badge.disc span { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--ink); box-sizing: border-box; }
+  .badge.champ { font-size: 22px; line-height: 1; }
 
   /* the view tabs and, on the Pokedex view, the filter: one line */
   .toolbar {

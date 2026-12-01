@@ -135,6 +135,11 @@ raster by connected component (the sheet is a 4x2 grid whose rows overlap, so
 the column splitter used for the SVG sheets cannot cut it) and packs them at
 32x32 like the rest.
 
+**The online Pokedex carries them too.** `tools/export_web_dex.py` builds
+`server/static/dex/badges.png` from `badges.h`, and every page of the web dex
+credits both sources in its footer (`server/src/routes/+layout.svelte`). Keep
+that line if the footer is ever rewritten.
+
 **If this project is ever published in a form that would trouble either artist,
 the honest fix is the one already recommended for the player avatars: ship
 `tools/gen_badges.py` and let each user fetch the art themselves.**

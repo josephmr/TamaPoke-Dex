@@ -103,8 +103,10 @@ The page's species names, regions, ladders and sprite sheet come from the
 firmware's own tables. After a dex expansion, regenerate them:
 
 ```bash
-python3 tools/export_web_dex.py   # writes server/static/dex/{dex.json,sheet.png}
+python3 tools/export_web_dex.py   # writes server/static/dex/{dex.json,sheet.png,badges.png}
 ```
 
 The sprites are the PMD SpriteCollab art (CC BY-NC 4.0), the same thumbnails
-the board's Pokédex shows. The credit is in every page's footer.
+the board's Pokédex shows. The badges are the board's own `badges.h` art
+(SteGriff/pokemon-badges, CC BY 3.0, and MarillTachiquin's Kalos set). Both
+credits are in every page's footer and must stay there.

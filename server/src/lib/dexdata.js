@@ -25,6 +25,20 @@ export function spriteStyle(dex, size) {
     `background-position:-${col * DEX.cell * k}px -${row * DEX.cell * k}px;`;
 }
 
+// Does gym region `r` have badge art? Only the first DEX.badgeRegions do (the
+// upstream art stops at Kalos). Never wrap the index: a region without art
+// gets a plain disc, never another region's badge (badgeArtFor() on the board).
+export function badgeArt(r) {
+  return r >= 0 && r < DEX.badgeRegions;
+}
+
+// Background offset of badge `i` of region `r` in badges.png, at native size.
+export function badgeStyle(r, i) {
+  const p = DEX.badgePx;
+  return `background-image:url(/dex/badges.png);background-size:${DEX.gyms * p}px ${DEX.badgeRegions * p}px;` +
+    `background-position:-${i * p}px -${r * p}px;`;
+}
+
 export function bitsFromB64(b64) {
   if (!b64) return new Uint8Array(0);
   const bin = atob(b64);
@@ -36,10 +50,4 @@ export function bitsFromB64(b64) {
 export function has(bits, d) {
   const i = (d - 1) >> 3;
   return i < bits.length && !!(bits[i] & (1 << ((d - 1) & 7)));
-}
-
-export function popcount16(v) {
-  let n = 0;
-  for (; v; v &= v - 1) n++;
-  return n;
 }
