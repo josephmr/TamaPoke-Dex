@@ -182,7 +182,8 @@
   {#if badgeGroups.length}
     <div class="badgestrip" aria-label="Badges">
       {#each badgeGroups as g}
-        <span class="bgroup">
+        <span class="bgroup" role="group" aria-label={g.region}>
+          <span class="bregion">{g.region}</span>
           {#each g.items as it}
             {@const tip = `${it.L.name} · ${it.L.title} (${g.region})${it.hard ? ' · hard' : ''}`}
             {#if g.art}
@@ -346,8 +347,17 @@
   button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
   /* earned badges: the board's own 32px art, a region per group */
-  .badgestrip { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 18px; }
-  .bgroup { display: flex; flex-wrap: wrap; gap: 6px; }
+  .badgestrip { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+  /* one tinted box per region, named, so the grouping reads as grouping */
+  .bgroup {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+    padding: 5px 10px 5px 8px;
+  }
+  .bregion {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted);
+    margin-right: 2px;
+  }
   .badge {
     width: 32px; height: 32px; flex: none; border-radius: 50%;
     image-rendering: pixelated; display: grid; place-items: center;
