@@ -46,11 +46,11 @@ fi
 
 # arrays, not a string: the sprite dir has to reach the compiler still quoted,
 # and passing these through eval silently strips them
-CORE=("$ROOT/gbsynth.cpp" "$ROOT/pet.cpp" "$ROOT/i18n.cpp" "$ROOT/party.cpp" "$ROOT/battle.cpp" "$ROOT/link.cpp" "$ROOT/save.cpp")
-FLAGS=(-std=c++17 -O1 -w -I"$EMU" -I"$ROOT" -DSPRITE_DIR="\"$ROOT/tools/sdcard/mons\"")
+CORE=("$ROOT/gbsynth.cpp" "$ROOT/pet.cpp" "$ROOT/i18n.cpp" "$ROOT/party.cpp" "$ROOT/battle.cpp" "$ROOT/link.cpp" "$ROOT/save.cpp" "$ROOT/netsync.cpp" "$ROOT/qrgen.c" "$EMU/netemu.cpp")
+FLAGS=(-std=c++17 -O1 -w -pthread -I"$EMU" -I"$ROOT" -DSPRITE_DIR="\"$ROOT/tools/sdcard/mons\"")
 
 # these drive setup()/loop()/render(), so they need the sketch itself
-needs_sketch() { case "$1" in touch_test|flush_test|joy_test|anim_test|swipe_test|lan_test|console_test|hit_test|starter_test|release_test|btlsave_test|gymregion_test|dim_test|swapfaint_test|btlconsole_test|route_test|wrap_test|boot_test|sdformat_test|sdrobust_test|party_test|energy_test|lang_test|farewell_test|frame_test|savedefer_test|serial_test|putload_test|btlbg_test|pickpersist_test) return 0;; *) return 1;; esac; }
+needs_sketch() { case "$1" in touch_test|flush_test|joy_test|anim_test|swipe_test|lan_test|console_test|hit_test|starter_test|release_test|btlsave_test|gymregion_test|dim_test|swapfaint_test|btlconsole_test|route_test|wrap_test|boot_test|sdformat_test|sdrobust_test|party_test|energy_test|lang_test|farewell_test|frame_test|savedefer_test|serial_test|putload_test|btlbg_test|pickpersist_test|netui_test) return 0;; *) return 1;; esac; }
 
 # and these are standalone: gbsynth.cpp has no Arduino dependency at all, which
 # is the point of it -- linking the game core in would only demand stubs for

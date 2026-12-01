@@ -117,7 +117,10 @@ void nvsLoad(const char *path) {
     if (fread(&vl, 4, 1, f) != 1 || vl > 4096) break;
     std::vector<uint8_t> v(vl);
     if (vl && fread(v.data(), 1, vl, f) != vl) break;
-    nvs()[k] = v;
+    // "<ns>\x1f<key>" is a key of another namespace (see nvsFor)
+    size_t sep = k.find('\x1f');
+    if (sep == std::string::npos) nvs()[k] = v;
+    else nvsFor(k.substr(0, sep).c_str())[k.substr(sep + 1)] = v;
   }
   fclose(f);
 }
@@ -125,12 +128,16 @@ void nvsSave(const char *path) {
   FILE *f = fopen(path, "wb");
   if (!f) return;
   uint32_t n = nvs().size();
+  for (auto &ns : nvsOther()) n += ns.second.size();
   fwrite(&n, 4, 1, f);
-  for (auto &kv : nvs()) {
-    uint32_t kl = kv.first.size(), vl = kv.second.size();
-    fwrite(&kl, 4, 1, f); fwrite(kv.first.data(), 1, kl, f);
-    fwrite(&vl, 4, 1, f); if (vl) fwrite(kv.second.data(), 1, vl, f);
-  }
+  auto put = [&](const std::string &k, const std::vector<uint8_t> &v) {
+    uint32_t kl = k.size(), vl = v.size();
+    fwrite(&kl, 4, 1, f); fwrite(k.data(), 1, kl, f);
+    fwrite(&vl, 4, 1, f); if (vl) fwrite(v.data(), 1, vl, f);
+  };
+  for (auto &kv : nvs()) put(kv.first, kv.second);
+  for (auto &ns : nvsOther())
+    for (auto &kv : ns.second) put(ns.first + '\x1f' + kv.first, kv.second);
   fclose(f);
 }
 

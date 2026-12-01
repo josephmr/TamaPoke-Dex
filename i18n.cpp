@@ -55,7 +55,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
    "TARJETA SD ILEGIBLE", "Hay que formatearla para usarla", "SE BORRARAN TODOS SUS DATOS", "FORMATEAR", "CANCELAR", "Formateando...", "No saques la tarjeta", "Tarjeta SD lista", "copia ahora los packs de sprites", "Error al formatear", "se sigue sin sprites",
    "%s ocupa su lugar",
    "AGOTADO", "DORMIDO",
-   "Para siempre", "despues: %s en el menu", },
+   "Para siempre", "despues: %s en el menu",
+   "EN LINEA", "SINCRONIZAR", "Configura el Wi-Fi en", "la pagina del instalador", "aun sin sincronizar", "sincronizado hace %u%c", "sincronizando...", "no se une al Wi-Fi", "servidor inaccesible", "el servidor rechaza la placa", "demasiado pronto", "radio ocupada (LAN)", "error del servidor", },
   // ---------------- EN ----------------
   {
     "Evolving!", "Yum yum!", "It likes it!", "It's hungry!", "Needs a bath!",
@@ -99,7 +100,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
    "SD CARD UNREADABLE", "It must be formatted to be used", "ALL DATA ON IT WILL BE LOST", "FORMAT", "CANCEL", "Formatting...", "Do not remove the card", "SD card ready", "now copy the sprite packs to it", "Format failed", "carrying on without sprites",
    "%s takes its place",
    "TIRED", "ASLEEP",
-   "Keep forever", "later: %s in the menu", },
+   "Keep forever", "later: %s in the menu",
+   "ONLINE", "SYNC NOW", "Set up Wi-Fi on the", "installer page", "not synced yet", "synced %u%c ago", "syncing...", "cannot join the Wi-Fi", "server not reached", "server refused this board", "too soon, try later", "radio busy (LAN)", "server error", },
   // ---------------- FR ----------------
   {
     "Il evolue!", "Miam miam!", "Il aime ca!", "Il a faim!", "Besoin d'un bain!",
@@ -142,7 +144,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
    "CARTE SD ILLISIBLE", "Elle doit etre formatee", "TOUTES SES DONNEES SERONT PERDUES", "FORMATER", "ANNULER", "Formatage...", "Ne retirez pas la carte", "Carte SD prete", "copiez-y les packs de sprites", "Echec du formatage", "on continue sans sprites",
    "%s prend sa place",
    "EPUISE", "ENDORMI",
-   "Pour toujours", "plus tard: %s dans le menu", },
+   "Pour toujours", "plus tard: %s dans le menu",
+   "EN LIGNE", "SYNCHRONISER", "Configurez le Wi-Fi sur", "la page d installation", "pas encore synchronise", "synchro il y a %u%c", "synchronisation...", "Wi-Fi injoignable", "serveur injoignable", "le serveur refuse la carte", "trop tot, plus tard", "radio occupee (LAN)", "erreur du serveur", },
   // ---------------- DE ----------------
   {
     "Entwickelt sich!", "Mampf mampf!", "Gefällt ihm!", "Hat Hunger!", "Braucht ein Bad!",
@@ -185,7 +188,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
    "SD-KARTE NICHT LESBAR", "Sie muss formatiert werden", "ALLE DATEN GEHEN VERLOREN", "FORMATIEREN", "ABBRECHEN", "Formatiere...", "Karte nicht entfernen", "SD-Karte bereit", "jetzt die Sprite-Packs kopieren", "Formatieren fehlgeschlagen", "weiter ohne Sprites",
    "%s nimmt den Platz ein",
    "MÜDE", "SCHLÄFT",
-   "Für immer", "später: %s im Menü", },
+   "Für immer", "später: %s im Menü",
+   "ONLINE", "JETZT SYNC", "WLAN einrichten auf der", "Installer-Seite", "noch nicht synchronisiert", "vor %u%c synchronisiert", "synchronisiere...", "WLAN nicht erreichbar", "Server nicht erreichbar", "Server lehnt das Gerät ab", "zu früh, später", "Funk belegt (LAN)", "Serverfehler", },
   // ---------------- IT ----------------
   {
     "Si evolve!", "Gnam gnam!", "Gli piace!", "Ha fame!", "Vuole un bagno!",
@@ -228,7 +232,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
    "SCHEDA SD ILLEGGIBILE", "Va formattata per usarla", "TUTTI I DATI ANDRANNO PERSI", "FORMATTA", "ANNULLA", "Formattazione...", "Non togliere la scheda", "Scheda SD pronta", "ora copia i pack di sprite", "Formattazione fallita", "si continua senza sprite",
    "%s prende il suo posto",
    "STANCO", "DORME",
-   "Per sempre", "dopo: %s nel menu", },
+   "Per sempre", "dopo: %s nel menu",
+   "ONLINE", "SINCRONIZZA", "Configura il Wi-Fi nella", "pagina dell installer", "non ancora sincronizzato", "sincronizzato %u%c fa", "sincronizzazione...", "Wi-Fi non raggiungibile", "server non raggiungibile", "il server rifiuta la scheda", "troppo presto, riprova", "radio occupata (LAN)", "errore del server", },
   // ---------------- PT ----------------
   {
     "Evoluindo!", "Nham nham!", "Ele gosta!", "Esta com fome!", "Precisa de banho!",
@@ -271,7 +276,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
    "CARTAO SD ILEGIVEL", "Tem de ser formatado para o usar", "TODOS OS DADOS SERAO PERDIDOS", "FORMATAR", "CANCELAR", "A formatar...", "Nao retires o cartao", "Cartao SD pronto", "copia agora os packs de sprites", "Falha ao formatar", "continua sem sprites",
    "%s fica no lugar",
    "CANSADO", "DORMINDO",
-   "Para sempre", "depois: %s no menu", },
+   "Para sempre", "depois: %s no menu",
+   "ONLINE", "SINCRONIZAR", "Configura o Wi-Fi na", "pagina do instalador", "ainda nao sincronizado", "sincronizado ha %u%c", "a sincronizar...", "nao liga ao Wi-Fi", "servidor inacessivel", "o servidor recusa a placa", "cedo demais, mais tarde", "radio ocupado (LAN)", "erro do servidor", },
 };
 
 // Nombres de medalla en sus tres longitudes [idioma][medalla].

@@ -33,11 +33,13 @@
 #include "rtcbat.h"
 #include "i18n.h"
 #include "audio.h"
+#include "netsync.h"
+#include "qrgen.h"
 #include <nvs.h>      // HEALTH: NVS entry use, for the soak test
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "3.13"
+#define FW_VERSION "3.14"
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
   LCD_CS, LCD_SCLK, LCD_SDIO0, LCD_SDIO1, LCD_SDIO2, LCD_SDIO3);
@@ -639,7 +641,11 @@ bool playerOpen = false;
 // one page, and the page you are on IS the region -- no extra control needed,
 // and horizontal paging already works everywhere else.
 uint8_t playerPage = 0;
-#define PLAYER_PAGES (GYM_REGIONS + 1)
+// one badge page per ladder, then the medals, then ONLINE (the share code)
+#define PLAYER_PAGES (GYM_REGIONS + 2)
+#define PLAYER_PAGE_MEDALS GYM_REGIONS
+#define PLAYER_PAGE_ONLINE (GYM_REGIONS + 1)
+static bool onlineTap(int16_t x, int16_t y);   // the tap router runs before it is defined
 #define playerBadgeRegion (playerPage % GYM_REGIONS)
 uint8_t gymPage = 0;
 #define GYM_ROWS 5
@@ -909,6 +915,7 @@ void setup() {
 
   party.begin();
   pet.begin();
+  netSync.begin(FW_VERSION);   // its own NVS namespace; makes the secret on a first boot
   sdBegin();
   if (sdNeedsFormat) sdAsk = SDASK_ASK;   // a card is there but unreadable: ask
   sdMountedLoad();
@@ -1095,6 +1102,13 @@ void loop() {
     pet.flushSave();
   }
 
+  // Online Pokedex. An AUTOMATIC sync only starts once the panel is dimmed or
+  // off -- the same moment the deferred save goes out -- so joining the Wi-Fi
+  // never competes with play; netSync itself waits for something to have
+  // changed and spaces attempts out. The request runs on its own task, so this
+  // only starts it or collects the answer.
+  netSync.poll(now, pet, screenOff || dimStage >= 1, lan.live());
+
   // anota la hora real cada 30 s (se persiste en cada save del juego)
   static uint32_t lastClock = 0;
   if (now - lastClock > 30000) {
@@ -1229,6 +1243,7 @@ void handleSerial() {
   line.trim();
   if (line.length() == 0) return;
   if (sdSerialCommand(line)) return;
+  if (netSerialCommand(line.c_str(), pet, lan.live())) return;
 
   if (line == "HATCH") {
     pet.eggTap(); pet.eggTap(); pet.eggTap();
@@ -1491,6 +1506,10 @@ void handleSerial() {
     Serial.printf("saves=%lu last=%lums pending=%d nvs=%u/%u\n", (unsigned long)pet.saveCount,
                   (unsigned long)pet.lastSaveMs, pet.savePending() ? 1 : 0,
                   (unsigned)nvs.used_entries, (unsigned)nvs.total_entries);
+    // The Wi-Fi stack and a TLS session take ~90 KB while a sync runs and
+    // should hand it all back: compare heap= before and after one.
+    Serial.printf("net=%s busy=%d fails=%u\n", netStatusName(netSync.status()),
+                  netSync.busy() ? 1 : 0, (unsigned)netSync.failures());
     bootReportAgain();
     Serial.println("DONE");
   } else if (line == "STATS") {
@@ -2213,6 +2232,7 @@ void onTap(int16_t x, int16_t y) {
         sfxPlay(SFX_TAP);
         return;
       }
+      if (playerPage == PLAYER_PAGE_ONLINE && onlineTap(x, y)) return;
       playerOpen = false;
       return;
     }
@@ -5075,11 +5095,141 @@ static void renderPlayerMedals() {
   gfx->print(tot);
 }
 
+// ---------- player card, last page: ONLINE ----------
+// The board's share code and a QR of its public Pokedex page, the sync state,
+// and SYNC NOW. Wi-Fi is set up from the installer page over USB (WIFISSID/
+// WIFIPASS); the keyboard here has A-Z only and could not type a password.
+#define ONLINE_QR_TOP 74
+#define ONLINE_QR_MAX 168        // px, quiet zone included
+#define ONLINE_BTN_X 133
+#define ONLINE_BTN_Y 304
+#define ONLINE_BTN_W 200
+#define ONLINE_BTN_H 46
+
+// The smallest QR version whose BYTE-mode capacity at low ECC holds `len`
+// characters, or 0 if none up to 10 does. The library does NOT check this
+// itself (qrgen.c: "@TODO: Return error if data is too big") and writes past a
+// stack buffer if asked for too small a version, so it is never asked.
+static const uint16_t QR_BYTES_L[11] = { 0, 17, 32, 53, 78, 106, 134, 154, 192, 230, 271 };
+uint8_t qrVersionFor(size_t len) {
+  for (uint8_t v = 1; v <= 10; v++)
+    if (len <= QR_BYTES_L[v]) return v;
+  return 0;
+}
+
+// Draws `text` as a QR code, centred on CX, black on a white square that
+// includes a two-module quiet zone. Returns the side in px, 0 if it could not.
+static int drawQr(const char *text, int top, int maxPx) {
+  uint8_t v = qrVersionFor(strlen(text));
+  if (!v) return 0;
+  static uint8_t mods[(57 * 57 + 7) / 8];        // version 10's grid, the largest asked for
+  QRCode qr;
+  if (qrcode_initText(&qr, mods, v, ECC_LOW, text) != 0) return 0;
+  int px = maxPx / (qr.size + 4);
+  if (px < 1) return 0;
+  int side = px * (qr.size + 4);
+  int x0 = CX - side / 2;
+  gfx->fillRect(x0, top, side, side, RGB565_WHITE);
+  for (uint8_t y = 0; y < qr.size; y++) {
+    RowRuns row(x0 + 2 * px, top + (2 + y) * px, px);
+    for (uint8_t x = 0; x < qr.size; x++)
+      if (qrcode_getModule(&qr, x, y)) row.put(x, RGB565_BLACK);
+    row.end();
+  }
+  return side;
+}
+
+// The line under the code: what the last attempt did, or how long ago it worked.
+static void onlineStatusLine(char *out, size_t cap) {
+  uint8_t s = netSync.status();
+  StrId id = STR_COUNT;
+  switch (s) {
+    case NET_CONNECTING: case NET_SENDING: id = S_NET_WORKING; break;
+    case NET_ERR_JOIN:   id = S_NET_ERR_JOIN; break;
+    case NET_ERR_HTTP:   id = S_NET_ERR_HTTP; break;
+    case NET_ERR_AUTH:   id = S_NET_ERR_AUTH; break;
+    case NET_ERR_SLOW:   id = S_NET_ERR_SLOW; break;
+    case NET_ERR_RADIO:  id = S_NET_ERR_RADIO; break;
+    case NET_ERR_SERVER: id = S_NET_ERR_SERVER; break;
+    default: break;
+  }
+  if (id != STR_COUNT) { snprintf(out, cap, "%s", T(id)); return; }
+  uint32_t ok = netSync.lastOkEpoch();
+  if (!ok) { snprintf(out, cap, "%s", T(S_NET_NEVER)); return; }
+  uint32_t ago = pet.lastSeenEpoch > ok ? (pet.lastSeenEpoch - ok) / 60 : 0;   // minutes
+  char unit = 'm';
+  if (ago >= 48 * 60) { ago /= 24 * 60; unit = 'd'; }
+  else if (ago >= 120) { ago /= 60; unit = 'h'; }
+  snprintf(out, cap, T(S_NET_AGO_FMT), (unsigned)ago, unit);
+}
+
+static void renderPlayerOnline() {
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(3);
+  gfx->setCursor(CX - strlen(T(S_ONLINE)) * 9, 40);
+  gfx->print(T(S_ONLINE));
+
+  if (!netSync.configured()) {
+    // nothing to sync to yet: say where it is set up
+    gfx->setTextSize(2);
+    gfx->setCursor(CX - strlen(T(S_NET_SETUP)) * 6, 170);
+    gfx->print(T(S_NET_SETUP));
+    gfx->setCursor(CX - strlen(T(S_NET_SETUP2)) * 6, 196);
+    gfx->print(T(S_NET_SETUP2));
+    gfx->setTextColor(UI_TRACK);
+    gfx->setTextSize(1);
+    char id[24];
+    snprintf(id, sizeof(id), "ID %s", netSync.deviceId());
+    gfx->setCursor(CX - (int)strlen(id) * 3, 240);
+    gfx->print(id);
+    return;
+  }
+
+  char share[NET_URL_MAX + 16];
+  netSync.shareUrl(share, sizeof(share));
+  if (share[0] && drawQr(share, ONLINE_QR_TOP, ONLINE_QR_MAX)) {
+    gfx->setTextColor(UI_INK);
+    gfx->setTextSize(3);
+    gfx->setCursor(CX - (int)strlen(netSync.shareCode()) * 9, ONLINE_QR_TOP + ONLINE_QR_MAX + 6);
+    gfx->print(netSync.shareCode());
+  } else {
+    gfx->setTextColor(UI_TRACK);
+    gfx->setTextSize(2);
+    gfx->setCursor(CX - strlen(T(S_NET_NEVER)) * 6, 160);
+    gfx->print(T(S_NET_NEVER));
+  }
+
+  char line[48];
+  onlineStatusLine(line, sizeof(line));
+  gfx->setTextColor(UI_TRACK);
+  gfx->setTextSize(2);
+  gfx->setCursor(CX - (int)strlen(line) * 6, 280);
+  gfx->print(line);
+
+  bool busy = netSync.busy();
+  gfx->fillRoundRect(ONLINE_BTN_X, ONLINE_BTN_Y, ONLINE_BTN_W, ONLINE_BTN_H, 12, busy ? UI_TRACK : UI_BAR_OK);
+  gfx->setTextColor(busy ? UI_INK : UI_BG_DAY);
+  gfx->setTextSize(2);
+  gfx->setCursor(CX - strlen(T(S_NET_SYNC)) * 6, ONLINE_BTN_Y + 15);
+  gfx->print(T(S_NET_SYNC));
+}
+
+// true if the tap was the SYNC NOW button (the page's only live target)
+static bool onlineTap(int16_t x, int16_t y) {
+  if (!netSync.configured()) return false;
+  if (x < ONLINE_BTN_X || x > ONLINE_BTN_X + ONLINE_BTN_W ||
+      y < ONLINE_BTN_Y - 6 || y > ONLINE_BTN_Y + ONLINE_BTN_H + 6) return false;
+  uint8_t s = netSync.syncNow(pet, lan.live());
+  sfxPlay(s == NET_CONNECTING || netSync.busy() ? SFX_TAP : SFX_DENY);
+  return true;
+}
+
 void renderPlayer() {
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   if (playerPage < GYM_REGIONS) renderPlayerBadges();
-  else renderPlayerMedals();
+  else if (playerPage == PLAYER_PAGE_MEDALS) renderPlayerMedals();
+  else renderPlayerOnline();
 
   for (uint8_t i = 0; i < PLAYER_PAGES; i++) {
     int dx = CX - (PLAYER_PAGES - 1) * 13 + i * 26;
@@ -5570,7 +5720,10 @@ static void lanOffer(bool host) {
     linkMonFrom(m, btlSquad[i]);
     lan.addMon(m);
   }
-  if (!linkNowBegin(&lan)) {          // no radio: say so rather than hanging
+  // The radio has one owner at a time. A sync in flight holds it for a few
+  // seconds; refusing here (and netSync refusing while lan.live()) is what
+  // keeps the Wi-Fi join and ESP-NOW from ever overlapping.
+  if (netSync.busy() || !linkNowBegin(&lan)) {   // no radio: say so rather than hanging
     lan.state = LINK_REFUSED;
     return;
   }

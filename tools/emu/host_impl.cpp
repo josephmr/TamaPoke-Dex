@@ -184,7 +184,10 @@ void sfxPlay(uint8_t) {}
 struct Link;
 // No radio here at all, which is why lossy_test drives Link directly instead
 // of going through this.
-bool linkNowBegin(Link *) { return false; }
+// Counted, so a test can tell "the sketch never asked for the radio" (a sync
+// held it) from "it asked and there is none here".
+int g_emuLinkNowBegins = 0;
+bool linkNowBegin(Link *) { g_emuLinkNowBegins++; return false; }
 void linkNowEnd() {}
 bool linkNowUp() { return false; }
 void linkNowPoll() {}

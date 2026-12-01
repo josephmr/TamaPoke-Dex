@@ -149,6 +149,20 @@ enum StrId : uint8_t {
   S_FIGHT_ASLEEP,   // asleep
   S_FAR_FOREVER,      // farewell dialog, third answer: never offer it again
   S_FAR_LATER_FMT,    // ...and where the goodbye still is: "later: %s in the menu"
+  // The player card's ONLINE page (netsync.h): the share code, its QR, SYNC NOW.
+  S_ONLINE,           // page title
+  S_NET_SYNC,         // button: sync now
+  S_NET_SETUP,        // not configured, line 1: "Set up Wi-Fi on the"
+  S_NET_SETUP2,       // ...line 2: "installer page"
+  S_NET_NEVER,        // configured, never synced
+  S_NET_AGO_FMT,      // "synced %u%c ago": a number and a unit letter m/h/d
+  S_NET_WORKING,      // a sync is in flight
+  S_NET_ERR_JOIN,     // could not join the Wi-Fi
+  S_NET_ERR_HTTP,     // joined, but the server was not reached
+  S_NET_ERR_AUTH,     // the server refused this board's secret
+  S_NET_ERR_SLOW,     // rate limited
+  S_NET_ERR_RADIO,    // the radio belongs to a LAN battle
+  S_NET_ERR_SERVER,   // any other failure
   STR_COUNT
 };
 

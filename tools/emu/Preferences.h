@@ -9,7 +9,17 @@
 #include <vector>
 
 typedef std::map<std::string, std::vector<uint8_t>> NvsStore;
+// The game's namespace, "tamapoke". Tests read it directly as nvs().
 inline NvsStore &nvs() { static NvsStore s; return s; }
+// EVERY OTHER NAMESPACE gets its own store, as on the board, where clear() only
+// empties the namespace it was opened on. One flat map made WIPE (a clear() on
+// "tamapoke") erase "tpnet" as well -- the online-sync identity that is
+// deliberately kept across a factory reset -- so no test could prove it was.
+inline std::map<std::string, NvsStore> &nvsOther() { static auto *m = new std::map<std::string, NvsStore>; return *m; }
+inline NvsStore &nvsFor(const char *ns) {
+  if (!ns || !strcmp(ns, "tamapoke")) return nvs();
+  return nvsOther()[ns];
+}
 void nvsLoad(const char *path);
 void nvsSave(const char *path);
 
@@ -34,13 +44,14 @@ class Preferences {
   uint32_t handle = 0;
   bool started = false;
   bool ok() const { return started && nvsHandles().count(handle); }
+  NvsStore *store = &nvs();
 public:
-  NvsStore &kv = nvs();
   Preferences() {}
   ~Preferences() { end(); }
-  bool begin(const char *, bool = false) {
+  bool begin(const char *ns, bool = false) {
     static uint32_t next = 0;
     if (started) return false;
+    store = &nvsFor(ns);
     handle = ++next;
     nvsHandles().insert(handle);
     started = true;
@@ -51,19 +62,19 @@ public:
     nvsHandles().erase(handle);
     started = false;
   }
-  bool clear() { if (!ok()) return false; kv.clear(); return true; }
-  bool isKey(const char *k) { return ok() && kv.count(k) != 0; }
+  bool clear() { if (!ok()) return false; store->clear(); return true; }
+  bool isKey(const char *k) { return ok() && store->count(k) != 0; }
 
   template <typename T> void putT(const char *k, T v) {
     if (!ok()) return;
     std::vector<uint8_t> b(sizeof(T));
     memcpy(b.data(), &v, sizeof(T));
-    kv[k] = b;
+    (*store)[k] = b;
   }
   template <typename T> T getT(const char *k, T d) {
     if (!ok()) return d;
-    auto it = kv.find(k);
-    if (it == kv.end() || it->second.size() != sizeof(T)) return d;
+    auto it = store->find(k);
+    if (it == store->end() || it->second.size() != sizeof(T)) return d;
     T v; memcpy(&v, it->second.data(), sizeof(T)); return v;
   }
   void putUChar(const char *k, uint8_t v) { putT(k, v); }
@@ -81,14 +92,14 @@ public:
   void putBytes(const char *k, const void *p, size_t n) {
     if (!ok()) return;
     const uint8_t *b = (const uint8_t *)p;
-    kv[k] = std::vector<uint8_t>(b, b + n);
+    (*store)[k] = std::vector<uint8_t>(b, b + n);
   }
   // Size of a stored blob, 0 if absent. The firmware uses it to tell an
   // old, shorter record layout from the current one (see Party::begin).
   size_t getBytesLength(const char *k) {
     if (!ok()) return 0;
-    auto it = kv.find(k);
-    return it == kv.end() ? 0 : it->second.size();
+    auto it = store->find(k);
+    return it == store->end() ? 0 : it->second.size();
   }
   // MATCHES THE HARDWARE, which is not the obvious behaviour. Arduino's
   // Preferences::getBytes reads the stored length first and, if it is LARGER
@@ -103,20 +114,20 @@ public:
   // while every test on this stub happily read a sane prefix and passed.
   size_t getBytes(const char *k, void *p, size_t n) {
     if (!ok()) return 0;
-    auto it = kv.find(k);
-    if (it == kv.end()) return 0;
+    auto it = store->find(k);
+    if (it == store->end()) return 0;
     if (it->second.size() > n) return 0;      // hardware copies nothing here
     memcpy(p, it->second.data(), it->second.size());
     return it->second.size();
   }
   void putString(const char *k, const char *v) {
     if (!ok()) return;
-    kv[k] = std::vector<uint8_t>(v, v + strlen(v) + 1);
+    (*store)[k] = std::vector<uint8_t>(v, v + strlen(v) + 1);
   }
   size_t getString(const char *k, char *out, size_t n) {
     if (!ok()) return 0;
-    auto it = kv.find(k);
-    if (it == kv.end()) { if (n) out[0] = 0; return 0; }
+    auto it = store->find(k);
+    if (it == store->end()) { if (n) out[0] = 0; return 0; }
     size_t c = it->second.size() < n ? it->second.size() : n - 1;
     memcpy(out, it->second.data(), c);
     out[c ? c - 1 : 0] = 0;
