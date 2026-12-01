@@ -1,5 +1,7 @@
 <script>
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
+  import { goto } from '$app/navigation';
   import { settings } from '$lib/settings.svelte.js';
   import { DEX, speciesName, hasArt, spriteStyle, bitsFromB64, has, popcount16 } from '$lib/dexdata.js';
 
@@ -10,6 +12,66 @@
 
   const lang = $derived(settings.lang);
   let filter = $state('all'); // all | caught | missing | shiny
+
+  // ?view=timeline, so the timeline can be linked to directly
+  const view = $derived(page.url.searchParams.get('view') === 'timeline' ? 'timeline' : 'dex');
+  function setView(v) {
+    const u = new URL(page.url);
+    if (v === 'timeline') u.searchParams.set('view', 'timeline');
+    else u.searchParams.delete('view');
+    goto(u, { replaceState: true, noScroll: true, keepFocus: true });
+  }
+
+  // The timeline. Events are [dex, kind (0 registered, 1 shiny), at ms, baseline],
+  // newest first. `at` is when the SERVER first saw it, not when it was caught.
+  // Baseline events were already there at the first sync, so their real date is
+  // unknown and they are shown as one group rather than spread over days.
+  const events = $derived((d.events || []).filter((e) => e[0] >= 1 && e[0] <= DEX.dexCount));
+  // one entry per species per sync: a species registered shiny is one line
+  function entries(list) {
+    const out = [];
+    const byKey = new Map();
+    for (const [x, kind, at] of list) {
+      const k = `${at}:${x}`;
+      let e = byKey.get(k);
+      if (!e) {
+        e = { x, at, reg: false, shiny: false };
+        byKey.set(k, e);
+        out.push(e);
+      }
+      if (kind === 0) e.reg = true;
+      else e.shiny = true;
+    }
+    return out;
+  }
+  const dated = $derived(entries(events.filter((e) => !e[3])));
+  const baseline = $derived(entries(events.filter((e) => e[3])).sort((a, b) => a.x - b.x));
+  const baselineAt = $derived(events.reduce((m, e) => (e[3] && e[2] > m ? e[2] : m), 0));
+
+  // Days and times are the VIEWER's, so they are only worked out in the
+  // browser: on the server they would come out in the server's time zone.
+  let mounted = $state(false);
+  onMount(() => (mounted = true));
+  const dayFmt = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
+  function dayLabel(ms) {
+    const day = new Date(ms).setHours(0, 0, 0, 0);
+    const today = new Date().setHours(0, 0, 0, 0);
+    if (day === today) return 'Today';
+    // a day apart, allowing for a DST change in between
+    if (Math.round((today - day) / 86400000) === 1) return 'Yesterday';
+    return new Date(ms).toLocaleDateString(undefined, dayFmt);
+  }
+  const days = $derived.by(() => {
+    if (!mounted) return [];
+    const out = [];
+    for (const e of dated) {
+      const label = dayLabel(e.at);
+      if (!out.length || out[out.length - 1].label !== label) out.push({ label, items: [] });
+      out[out.length - 1].items.push(e);
+    }
+    return out;
+  });
+  const clock = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
   // Only what this site's data knows: a board on a newer firmware may have a
   // bigger dex than dex.json describes, and those entries are simply not drawn.
@@ -86,6 +148,12 @@
         <p class="sub">Waiting on an egg</p>
       {/if}
       <p class="meta">Code <b>{d.code}</b> &middot; synced {ago(d.lastSyncAt)}</p>
+      {#if dated.length}
+        <p class="meta">
+          Latest: <a href="?view=timeline" onclick={(e) => { e.preventDefault(); setView('timeline'); }}
+            >{speciesName(dated[0].x, lang)}{#if dated[0].shiny && !dated[0].reg}&nbsp;(shiny){/if}</a>, {ago(dated[0].at)}
+        </p>
+      {/if}
     </div>
   </div>
   <div class="totals">
@@ -121,6 +189,64 @@
   </section>
 {/if}
 
+<nav class="views" aria-label="View">
+  <button class:on={view === 'dex'} aria-pressed={view === 'dex'} onclick={() => setView('dex')}>Pokédex</button>
+  <button class:on={view === 'timeline'} aria-pressed={view === 'timeline'} onclick={() => setView('timeline')}>Timeline</button>
+</nav>
+
+{#if view === 'timeline'}
+  <section class="timeline">
+    {#if !mounted}
+      <p class="hint">Loading the timeline&hellip;</p>
+    {:else}
+      {#if !dated.length}
+        <p class="hint">Nothing new since the first sync. New species show up here after the board syncs.</p>
+      {/if}
+      {#each days as day}
+        <h2 class="day">{day.label}</h2>
+        <ol class="events">
+          {#each day.items as e}
+            <li class="ev">
+              <div class="evspr">
+                {#if hasArt(e.x)}<div class="spr" style={spriteStyle(e.x, 48)}></div>{:else}<span class="noart">#{e.x}</span>{/if}
+              </div>
+              <div class="evtext">
+                <span class="evname">{speciesName(e.x, lang)}</span>
+                <span class="evnum">#{e.x}</span>
+                {#if e.reg}
+                  <span class="tag">registered</span>
+                  {#if e.shiny}<span class="tag shinytag">&#9733; shiny</span>{/if}
+                {:else}
+                  <span class="tag shinytag">&#9733; first shiny</span>
+                {/if}
+              </div>
+              <time class="evtime" datetime={new Date(e.at).toISOString()}
+                title="When the board synced it, not the moment it was caught">{clock(e.at)}</time>
+            </li>
+          {/each}
+        </ol>
+      {/each}
+      {#if baseline.length}
+        <details class="card base">
+          <summary>
+            Registered by {new Date(baselineAt).toLocaleDateString(undefined, dayFmt)}
+            <span class="rc">&middot; {baseline.length} species, before the timeline began</span>
+          </summary>
+          <div class="grid">
+            {#each baseline as e}
+              <div class="cell caught" class:shiny={e.shiny}
+                title={`#${e.x} ${speciesName(e.x, lang)}${e.shiny ? ' (shiny)' : ''}`}>
+                {#if hasArt(e.x)}<div class="spr" style={spriteStyle(e.x, 56)}></div>{:else}<div class="noart">#{e.x}</div>{/if}
+                <span class="num">{e.x}</span>
+                {#if e.shiny}<span class="star">&#9733;</span>{/if}
+              </div>
+            {/each}
+          </div>
+        </details>
+      {/if}
+    {/if}
+  </section>
+{:else}
 <nav class="filters">
   {#each [['all', 'All'], ['caught', 'Registered'], ['missing', 'Missing'], ['shiny', 'Shiny']] as [k, label]}
     <button class:on={filter === k} onclick={() => (filter = k)}>{label}</button>
@@ -155,6 +281,7 @@
     </div>
   </section>
 {/each}
+{/if}
 
 <style>
   .card {
@@ -200,7 +327,27 @@
   .pip.hard { box-shadow: 0 0 0 2px var(--gold); }
   .cnt { color: var(--muted); }
 
-  .filters { display: flex; gap: 6px; margin: 22px 0 6px; flex-wrap: wrap; }
+  .views { display: flex; gap: 6px; margin: 22px 0 0; }
+  .filters { display: flex; gap: 6px; margin: 14px 0 6px; flex-wrap: wrap; }
+
+  .timeline { margin-top: 8px; }
+  .hint { color: var(--muted); margin: 18px 0; }
+  .day { font-size: 16px; margin: 22px 0 8px; }
+  .events { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .ev {
+    display: grid; grid-template-columns: 56px 1fr auto; gap: 12px; align-items: center;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px 14px 6px 6px;
+  }
+  .evspr { width: 56px; height: 56px; display: grid; place-items: center; }
+  .evspr .spr { width: 48px; height: 48px; image-rendering: pixelated; }
+  .evtext { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .evname { font-weight: 600; }
+  .evnum, .evtime { color: var(--muted); font-size: 13px; }
+  .tag { font-size: 12px; color: var(--muted); }
+  .shinytag { color: var(--gold); font-weight: 600; }
+  .base { margin-top: 22px; }
+  .base summary { cursor: pointer; font-weight: 600; }
+  .base .grid { margin-top: 14px; }
   .region h2 { display: flex; align-items: center; gap: 10px; font-size: 17px; margin: 22px 0 10px; }
   .rc { font-weight: 400; color: var(--muted); font-size: 14px; }
   .bar { flex: 1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; max-width: 260px; }

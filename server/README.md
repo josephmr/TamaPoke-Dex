@@ -32,6 +32,17 @@ unset both, or clients can pick their own address for the rate limit.
 |---|---|
 | `devices` | the board's MAC (never shown), `sha256` of its secret, its share code, trainer name, avatar, badges, medals, current creature, firmware, timestamps |
 | `dex` | the caught and shiny bitmaps (1 bit per species) and the dex size they cover |
+| `dex_events` | the timeline: one row per species (and per first shiny) with the time of the sync that first carried it |
+
+**The timeline is worked out here, not on the board.** Each sync's merge knows
+exactly which bits it added, and those are recorded with the server's clock. So
+a time is when the board *synced* the species, which can trail the catch by
+minutes to hours (an auto-sync waits for the panel to dim, at least 15 minutes
+apart). Everything in a device's FIRST sync is a *baseline* (`baseline = 1`):
+it was caught before syncing, on dates nobody knows, and the page shows it as
+one group rather than inventing a date. Devices that existed before the
+timeline was added were given the same baseline by a one-off migration
+(`PRAGMA user_version` 1).
 
 No Wi-Fi details ever reach the server, and no player account exists: the share
 code is the only way to find a Pokédex. Pages are marked `noindex`.

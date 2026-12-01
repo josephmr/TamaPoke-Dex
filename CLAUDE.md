@@ -321,6 +321,10 @@ worth not undoing:
   `admin.js reset-secret` server-side.
 - **The server ORs, never replaces.** A Pokedex only grows, so a WIPEd board or a
   late upload cannot erase anything. Do not "fix" a stale entry by replacing.
+- **The timeline (`dex_events`) is derived on the SERVER** from what each merge
+  adds. The firmware sends no dates, on purpose: nothing to keep in NVS and no
+  RTC to trust. A device's first sync is a BASELINE (date unknown), not a day's
+  catch; do not date it. Times are sync times, not catch times.
 - **An automatic sync starts only with the panel dimmed or off**, like the
   deferred save, and only when `NetSync::fingerprint()` changed. Level is NOT in
   the fingerprint, or it would sync every hour for nothing.

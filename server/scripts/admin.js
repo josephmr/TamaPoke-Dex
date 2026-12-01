@@ -2,7 +2,8 @@
 // Maintenance for the dex database. Run inside the container:
 //   docker exec -it <container> node scripts/admin.js <command> [args]
 //
-//   list                    every device: id, code, trainer, caught, last sync
+//   list                    every device: id, code, trainer, caught, timeline
+//                           entries since its first sync, last sync
 //   reset-secret <id|code>  forget the device secret; the NEXT sync adopts a new
 //                           one (for a board whose NVS was erased and lost it)
 //   rotate-code <id|code>   issue a new share code; the old link stops working
@@ -33,13 +34,14 @@ function die(msg) {
 switch (cmd) {
   case 'list': {
     const rows = db.prepare(
-      `SELECT d.id, d.share_code, d.trainer, d.fw, d.last_sync_at, x.caught, x.dex_count
+      `SELECT d.id, d.share_code, d.trainer, d.fw, d.last_sync_at, x.caught, x.dex_count,
+              (SELECT COUNT(*) FROM dex_events e WHERE e.device_id = d.id AND e.baseline = 0) AS fresh
          FROM devices d LEFT JOIN dex x ON x.device_id = d.id ORDER BY d.last_sync_at DESC`
     ).all();
     for (const r of rows) {
       const n = r.caught ? countBits(r.caught, r.dex_count) : 0;
       const when = r.last_sync_at ? new Date(r.last_sync_at).toISOString() : 'never';
-      console.log(`${r.id}  ${formatCode(r.share_code)}  ${(r.trainer || '-').padEnd(11)}  ${String(n).padStart(4)}  fw ${r.fw || '?'}  ${when}`);
+      console.log(`${r.id}  ${formatCode(r.share_code)}  ${(r.trainer || '-').padEnd(11)}  ${String(n).padStart(4)}  +${String(r.fresh).padEnd(4)}  fw ${r.fw || '?'}  ${when}`);
     }
     console.log(`${rows.length} device(s)`);
     break;

@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { openDb } from '../src/lib/server/db.js';
+import Database from 'better-sqlite3';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openDb, setBits } from '../src/lib/server/db.js';
 import {
   applySync, authenticate, countBits, hasBit, normalizeCode, parseAuth, parseSnapshot,
   publicDex, relink, unionBits, newShareCode, SyncError,
@@ -189,5 +193,123 @@ describe('authenticate alone', () => {
     throwsStatus(() => authenticate(db, auth(), { allowRegister: false }), 401);
     expect(authenticate(db, auth()).created).toBe(true);
     expect(authenticate(db, auth()).created).toBe(false);
+  });
+});
+
+describe('timeline', () => {
+  const events = (id = ID) =>
+    db.prepare('SELECT dex, kind, at, baseline FROM dex_events WHERE device_id = ? ORDER BY kind, dex').all(id);
+  const fresh = (id = ID) => events(id).filter((e) => !e.baseline);
+
+  it('the first sync is a baseline, not a date', () => {
+    applySync(db, auth(), parseSnapshot(body()), { now: 1000 });
+    const e = events();
+    expect(e.map((x) => [x.dex, x.kind])).toEqual([[1, 0], [4, 0], [7, 0], [4, 1]]);
+    expect(e.every((x) => x.baseline === 1 && x.at === 1000)).toBe(true);
+  });
+
+  it('a later sync records exactly what it added, at the sync time', () => {
+    applySync(db, auth(), parseSnapshot(body()), { now: 1000 });
+    applySync(db, auth(), parseSnapshot(body({ caught: bits(809, [1, 4, 7, 25]) })), { now: 2000 });
+    expect(fresh()).toEqual([{ dex: 25, kind: 0, at: 2000, baseline: 0 }]);
+  });
+
+  it('repeating a sync adds nothing, and the first date is kept', () => {
+    applySync(db, auth(), parseSnapshot(body()), { now: 1000 });
+    applySync(db, auth(), parseSnapshot(body({ caught: bits(809, [25]) })), { now: 2000 });
+    applySync(db, auth(), parseSnapshot(body({ caught: bits(809, [25]) })), { now: 3000 });
+    expect(fresh()).toEqual([{ dex: 25, kind: 0, at: 2000, baseline: 0 }]);
+  });
+
+  it('a stale upload missing bits adds nothing', () => {
+    applySync(db, auth(), parseSnapshot(body()), { now: 1000 });
+    applySync(db, auth(), parseSnapshot(body({ caught: bits(809, []), shiny: bits(809, []) })), { now: 2000 });
+    expect(fresh()).toEqual([]);
+    expect(events()).toHaveLength(4);
+  });
+
+  it('a first shiny is its own event, even for a species already registered', () => {
+    applySync(db, auth(), parseSnapshot(body()), { now: 1000 });
+    applySync(db, auth(), parseSnapshot(body({ shiny: bits(809, [4, 7]) })), { now: 2000 });
+    expect(fresh()).toEqual([{ dex: 7, kind: 1, at: 2000, baseline: 0 }]);
+  });
+
+  it('a widened dex records the new high species', () => {
+    applySync(db, auth(), parseSnapshot(body({ dexCount: 151, caught: bits(151, [1]), shiny: bits(151, []) })), { now: 1000 });
+    applySync(db, auth(), parseSnapshot(body({ dexCount: 809, caught: bits(809, [1, 700]), shiny: bits(809, []) })), { now: 2000 });
+    expect(fresh()).toEqual([{ dex: 700, kind: 0, at: 2000, baseline: 0 }]);
+  });
+
+  it('two devices keep separate timelines', () => {
+    const OTHER_ID = '0000000000ff';
+    applySync(db, auth(), parseSnapshot(body()), { now: 1000 });
+    applySync(db, auth(OTHER_ID, OTHER), parseSnapshot(body()), { now: 1000 });
+    applySync(db, auth(OTHER_ID, OTHER), parseSnapshot(body({ caught: bits(809, [150]) })), { now: 2000 });
+    expect(fresh()).toEqual([]);
+    expect(fresh(OTHER_ID).map((e) => e.dex)).toEqual([150]);
+  });
+
+  it('the public view lists events newest first, as tuples with no id', () => {
+    applySync(db, auth(), parseSnapshot(body()), { now: 1000 });
+    applySync(db, auth(), parseSnapshot(body({ caught: bits(809, [25]) })), { now: 2000 });
+    const r = applySync(db, auth(), parseSnapshot(body({ caught: bits(809, [26]), shiny: bits(809, [26]) })), { now: 3000 });
+    const p = publicDex(db, r.shareCode);
+    expect(p.events.slice(0, 3)).toEqual([[26, 0, 3000, 0], [26, 1, 3000, 0], [25, 0, 2000, 0]]);
+    expect(p.events).toHaveLength(7);
+    expect(JSON.stringify(p.events)).not.toContain(ID);
+  });
+
+  it('deleting a device deletes its timeline', () => {
+    applySync(db, auth(), parseSnapshot(body()));
+    db.prepare('DELETE FROM devices WHERE id = ?').run(ID);
+    expect(events()).toEqual([]);
+  });
+
+  it('setBits lists set bits, or only the new ones', () => {
+    expect(setBits(Buffer.from([0b101, 0x80]), 16)).toEqual([1, 3, 16]);
+    expect(setBits(Buffer.from([0b101, 0x80]), 15)).toEqual([1, 3]);
+    expect(setBits(Buffer.from([0b111]), 8, Buffer.from([0b001]))).toEqual([2, 3]);
+  });
+});
+
+describe('migration', () => {
+  it('backfills a baseline for devices that existed before the timeline, once', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tpdex-'));
+    const path = join(dir, 'old.db');
+    try {
+      // the schema as first released, at user_version 0, with one device in it
+      const old = new Database(path);
+      old.exec(`
+        CREATE TABLE devices (id TEXT PRIMARY KEY, secret_hash BLOB, share_code TEXT NOT NULL UNIQUE,
+          trainer TEXT NOT NULL DEFAULT '', avatar INTEGER NOT NULL DEFAULT 0, fw TEXT NOT NULL DEFAULT '',
+          medals INTEGER NOT NULL DEFAULT 0, badges_json TEXT NOT NULL DEFAULT '[]', pet_json TEXT,
+          created_at INTEGER NOT NULL, last_sync_at INTEGER);
+        CREATE TABLE dex (device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+          caught BLOB NOT NULL, shiny BLOB NOT NULL, dex_count INTEGER NOT NULL);`);
+      old.prepare(`INSERT INTO devices (id, share_code, created_at, last_sync_at) VALUES (?, 'K7QM2XRA', 10, 500)`).run(ID);
+      old.prepare('INSERT INTO dex VALUES (?, ?, ?, 809)').run(ID,
+        Buffer.from(bits(809, [1, 4, 7]), 'base64'), Buffer.from(bits(809, [4]), 'base64'));
+      expect(old.pragma('user_version', { simple: true })).toBe(0);
+      old.close();
+
+      let m = openDb(path);
+      const rows = () => m.prepare('SELECT dex, kind, at, baseline FROM dex_events ORDER BY kind, dex').all();
+      expect(rows()).toEqual([
+        { dex: 1, kind: 0, at: 500, baseline: 1 }, { dex: 4, kind: 0, at: 500, baseline: 1 },
+        { dex: 7, kind: 0, at: 500, baseline: 1 }, { dex: 4, kind: 1, at: 500, baseline: 1 },
+      ]);
+      expect(m.pragma('user_version', { simple: true })).toBe(1);
+      m.close();
+
+      m = openDb(path); // opening again must not run it twice
+      expect(rows()).toHaveLength(4);
+
+      // and the next real sync after the migration is dated, not a baseline
+      applySync(m, auth(), parseSnapshot(body({ caught: bits(809, [1, 4, 7, 25]) })), { now: 900 });
+      expect(rows().filter((r) => !r.baseline)).toEqual([{ dex: 25, kind: 0, at: 900, baseline: 0 }]);
+      m.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

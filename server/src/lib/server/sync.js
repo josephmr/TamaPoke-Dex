@@ -1,6 +1,7 @@
 // The sync rules, with no HTTP in them: validation, identity and the merge.
 // Routes call these; the tests call them directly against an in-memory DB.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { setBits, EV_CAUGHT, EV_SHINY } from './db.js';
 
 // Share codes avoid characters that read alike on a screen or a phone keyboard
 // (0/O, 1/I/L). 31 symbols ^ 8 = ~8.5e11, far past guessing range for a page
@@ -193,6 +194,15 @@ export function applySync(db, auth, snap, { now = Date.now() } = {}) {
        ON CONFLICT(device_id) DO UPDATE SET caught = excluded.caught, shiny = excluded.shiny,
          dex_count = excluded.dex_count`
     ).run(auth.id, caught, shiny, dexCount);
+    // The timeline: whatever this merge ADDED. The first upload a device ever
+    // makes holds everything caught before it synced, so it is a baseline,
+    // not a date.
+    const ins = db.prepare(
+      'INSERT OR IGNORE INTO dex_events (device_id, dex, kind, at, baseline) VALUES (?, ?, ?, ?, ?)'
+    );
+    const baseline = prev ? 0 : 1;
+    for (const d of setBits(caught, dexCount, prev && prev.caught)) ins.run(auth.id, d, EV_CAUGHT, now, baseline);
+    for (const d of setBits(shiny, dexCount, prev && prev.shiny)) ins.run(auth.id, d, EV_SHINY, now, baseline);
     // Badges are also only ever won, so they are OR'd per region too.
     let badges = [];
     try { badges = JSON.parse(row.badges_json || '[]'); } catch { badges = []; }
@@ -228,7 +238,7 @@ export function publicDex(db, rawCode) {
   const code = normalizeCode(rawCode);
   if (!code) return null;
   const row = db.prepare(
-    `SELECT d.trainer, d.avatar, d.medals, d.badges_json, d.pet_json, d.last_sync_at, d.created_at,
+    `SELECT d.id, d.trainer, d.avatar, d.medals, d.badges_json, d.pet_json, d.last_sync_at, d.created_at,
             x.caught, x.shiny, x.dex_count
        FROM devices d LEFT JOIN dex x ON x.device_id = d.id WHERE d.share_code = ?`
   ).get(code);
@@ -236,6 +246,11 @@ export function publicDex(db, rawCode) {
   let badges = [], pet = null;
   try { badges = JSON.parse(row.badges_json || '[]'); } catch {}
   try { pet = row.pet_json ? JSON.parse(row.pet_json) : null; } catch {}
+  // [dex, kind, at, baseline], newest first
+  const events = db.prepare(
+    `SELECT dex, kind, at, baseline FROM dex_events WHERE device_id = ?
+      ORDER BY at DESC, kind, dex`
+  ).raw().all(row.id);
   return {
     code: formatCode(code),
     trainer: row.trainer || '',
@@ -248,5 +263,6 @@ export function publicDex(db, rawCode) {
     dexCount: row.dex_count || 0,
     caught: row.caught ? Buffer.from(row.caught).toString('base64') : '',
     shiny: row.shiny ? Buffer.from(row.shiny).toString('base64') : '',
+    events,
   };
 }
