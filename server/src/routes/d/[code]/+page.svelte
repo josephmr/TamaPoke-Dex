@@ -189,10 +189,25 @@
   </section>
 {/if}
 
-<nav class="views" aria-label="View">
-  <button class:on={view === 'dex'} aria-pressed={view === 'dex'} onclick={() => setView('dex')}>Pokédex</button>
-  <button class:on={view === 'timeline'} aria-pressed={view === 'timeline'} onclick={() => setView('timeline')}>Timeline</button>
-</nav>
+<div class="toolbar">
+  <div class="tabs" role="tablist" aria-label="View">
+    {#each [['dex', 'Pokédex'], ['timeline', 'Timeline']] as [k, label]}
+      <button role="tab" class="tab" class:on={view === k} aria-selected={view === k}
+        onclick={() => setView(k)}>{label}</button>
+    {/each}
+  </div>
+  {#if view === 'dex'}
+    <label class="show">
+      Show
+      <select bind:value={filter}>
+        <option value="all">All ({DEX.dexCount})</option>
+        <option value="caught">Registered ({total})</option>
+        <option value="missing">Missing ({DEX.dexCount - total})</option>
+        <option value="shiny">Shiny ({totalShiny})</option>
+      </select>
+    </label>
+  {/if}
+</div>
 
 {#if view === 'timeline'}
   <section class="timeline">
@@ -247,11 +262,6 @@
     {/if}
   </section>
 {:else}
-<nav class="filters">
-  {#each [['all', 'All'], ['caught', 'Registered'], ['missing', 'Missing'], ['shiny', 'Shiny']] as [k, label]}
-    <button class:on={filter === k} onclick={() => (filter = k)}>{label}</button>
-  {/each}
-</nav>
 
 {#each regions as r}
   <section class="region">
@@ -327,8 +337,24 @@
   .pip.hard { box-shadow: 0 0 0 2px var(--gold); }
   .cnt { color: var(--muted); }
 
-  .views { display: flex; gap: 6px; margin: 22px 0 0; }
-  .filters { display: flex; gap: 6px; margin: 14px 0 6px; flex-wrap: wrap; }
+  /* the view tabs and, on the Pokedex view, the filter: one line */
+  .toolbar {
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+    margin: 24px 0 4px; border-bottom: 1px solid var(--line);
+  }
+  .tabs { display: flex; gap: 4px; }
+  button.tab {
+    border: 0; border-radius: 0; background: none; color: var(--muted);
+    padding: 8px 12px 10px; margin-bottom: -1px; font-size: 15px;
+    border-bottom: 3px solid transparent;
+  }
+  button.tab:hover { color: var(--ink); }
+  button.tab.on { color: var(--ink); background: none; border-bottom-color: var(--accent); }
+  .show { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding-bottom: 7px; }
+  .show select {
+    font: 600 13px system-ui, sans-serif; color: var(--ink); background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; cursor: pointer;
+  }
 
   .timeline { margin-top: 8px; }
   .hint { color: var(--muted); margin: 18px 0; }
