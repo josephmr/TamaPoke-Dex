@@ -389,7 +389,10 @@
   .base .grid { margin-top: 14px; }
   .region h2 { display: flex; align-items: center; gap: 10px; font-size: 17px; margin: 22px 0 10px; }
   .rc { font-weight: 400; color: var(--muted); font-size: 14px; }
-  .bar { flex: 1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; max-width: 260px; }
+  /* name on the left; count and progress pushed to the right */
+  .region .rc { margin-left: auto; }
+  .bar { flex: none; width: 180px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  @media (max-width: 480px) { .bar { width: 96px; } }
   .bar span { display: block; height: 100%; background: var(--ok); }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
   .cell {
