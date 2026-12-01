@@ -1,4 +1,6 @@
 <script>
+  import Settings from '$lib/Settings.svelte';
+
   let { children } = $props();
 </script>
 
@@ -10,6 +12,8 @@
     Pok&eacute;mon is &copy; Nintendo / Creatures / GAME FREAK; this site is not affiliated with them.
   </footer>
 </div>
+
+<Settings />
 
 <style>
   :global(:root) {
@@ -42,7 +46,7 @@
   .page {
     max-width: 1040px;
     margin: 0 auto;
-    padding: 24px 16px 48px;
+    padding: 24px 16px 88px; /* room for the settings cog */
   }
   footer {
     margin-top: 48px;

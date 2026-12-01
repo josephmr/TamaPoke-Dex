@@ -1,5 +1,6 @@
 <script>
   import { page } from '$app/state';
+  import { settings } from '$lib/settings.svelte.js';
   import { DEX, speciesName, hasArt, spriteStyle, bitsFromB64, has, popcount16 } from '$lib/dexdata.js';
 
   let { data } = $props();
@@ -7,7 +8,7 @@
   const caught = $derived(bitsFromB64(d.caught));
   const shiny = $derived(bitsFromB64(d.shiny));
 
-  let lang = $state('en');
+  const lang = $derived(settings.lang);
   let filter = $state('all'); // all | caught | missing | shiny
 
   // Only what this site's data knows: a board on a newer firmware may have a
@@ -94,11 +95,6 @@
   </div>
   <div class="actions">
     <button onclick={share}>{copied ? 'Link copied' : 'Share'}</button>
-    <div class="seg" role="group" aria-label="Names">
-      {#each ['en', 'de', 'fr'] as l}
-        <button class:on={lang === l} onclick={() => (lang = l)}>{l.toUpperCase()}</button>
-      {/each}
-    </div>
   </div>
 </header>
 
@@ -192,7 +188,6 @@
     cursor: pointer;
   }
   button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-  .seg { display: flex; gap: 4px; }
 
   .badges h2 { margin: 0 0 10px; font-size: 16px; }
   .ladders { display: grid; gap: 6px; }
