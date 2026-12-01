@@ -18,9 +18,9 @@ same one as `tools/send_sd.py`).
 - `firmware/tamapoke.bin` — the same four merged into one image for flashing a
   **blank** board from the command line. Not in the manifest, because installing
   it over an existing game erases the pet.
-- `sprites-kanto.pak`, `sprites-johto.pak`, `sprites-hoenn.pak`,
-  `sprites-sinnoh.pak` — the sprites bundled (TPAK) **one file per region**, so
-  the page sends a region in one click. **Generated** by
+- `sprites-<region>.pak` — the sprites bundled (TPAK) **one file per region**;
+  the page fetches just the files a card lacks out of them. A new pack needs
+  one new row in `index.html`'s sprite table. **Generated** by
   `tools/pack_bundle.py`, which derives the region list from `dex_data.py`, and
   **committed** — see *Hosting the sprites* below for why they have to be.
 
@@ -46,9 +46,20 @@ cd web && python3 -m http.server 8000
 
 1. **Install TamaPoke** → flashes the firmware (pick the USB port; tick "Erase
    device" for a fresh board).
-2. **Connect board** + a region button → downloads that region's `.pak` and copies it to
-   the microSD over USB (progress bar, ~8–10 min). Close the step-1 install tab
-   first: only one program can use the port at a time.
+2. **Connect board** → **Check sprites**. The page asks the board for `HEALTH`
+   (no card, `sd=0`, stops here) and `LS`, reads each pack's index, and shows
+   every region as Complete, Incomplete (missing, or the wrong size: an upload
+   cut short) or Not installed, with the file names. Tick regions →
+   **Upload missing** sends only those files, then checks again. A first
+   install is the same flow: every region reads Not installed; tick one. Close
+   the step-1 install tab first: only one program can use the port at a time.
+
+   It never downloads a whole pack. A TPAK indexes itself (names, sizes, and so
+   offsets) in its first few KB, so the page reads that with a `Range` request
+   and then fetches only the byte ranges it needs. Pages serves ranges (206,
+   with CORS). `python3 -m http.server` ignores `Range` and answers 200 with
+   the whole file; the page keeps and slices that, so local testing works, just
+   with full downloads. The check compares sizes, not contents.
 3. Restart (PWR button) → choose your starter and play.
 
 A hidden "pick them manually" option lets advanced users send their own `.bin`.

@@ -34,6 +34,15 @@
   #netlog { font-family: ui-monospace, monospace; font-size:.85rem; background:#1b1b25; color:#d8dcf0;
             border-radius:10px; padding:.75rem 1rem; margin-top:1rem; max-height:160px; overflow:auto; white-space:pre-wrap; }
   #netlog:empty { display:none; }
+  .regions { border-collapse:collapse; width:100%; margin-top:1rem; font-size:.95rem; }
+  .regions th { text-align:left; font-weight:500; color:#6b6b76; font-size:.85rem; padding:.2rem .5rem; }
+  .regions td { padding:.35rem .5rem; border-top:1px solid var(--track); }
+  .regions td:first-child, .regions th:first-child { width:1.5rem; }
+  .regions .st.ok { color:var(--ok); font-weight:500; }
+  .regions .st.bad { color:var(--bad); font-weight:500; }
+  .regions .st.off { color:#6b6b76; }
+  #problems details { margin-top:.5rem; font-size:.9rem; }
+  #problems ul { margin:.25rem 0; padding-left:1.25rem; font-family: ui-monospace, monospace; font-size:.85rem; }
   .wifi { display:grid; gap:.6rem; max-width:420px; }
   .wifi label { display:grid; gap:.25rem; font-weight:500; }
   .wifi label.small { display:flex; gap:.4rem; align-items:center; font-weight:400; font-size:.9rem; }
@@ -94,26 +103,49 @@
   <h2><span class="num">2</span>Load the sprites onto the microSD</h2>
   <div class="step">
     <p>Put a microSD into the board (it formats itself). Press <b>Connect board</b>,
-       then a region. Any one of them works on its own — pick Johto or Hoenn if
-       that is the game you want — and the others can be added later without
-       redoing this one. Kanto is simply the usual place to start.</p>
-    <p class="note">⏱️ <b>This part is slow, and that is normal.</b> The sprites go over
-       the USB serial link, so Kanto's 40 MB takes roughly <b>10–15 minutes</b>. Leave the
+       then <b>Check sprites</b>: the page lists what is already on the card, region
+       by region, and anything missing or cut short. Tick the regions you want and
+       press <b>Upload</b>. Only the files the card lacks are sent.</p>
+    <p class="note">On a new card every region reads <i>not installed</i>. Any one of
+       them works on its own, and the others can be added later the same way.
+       Kanto is simply the usual place to start.</p>
+    <p class="note">⏱️ <b>Sending is slow, and that is normal.</b> The sprites go over
+       the USB serial link at roughly 3 MB a minute, so a whole region (20–40 MB)
+       takes <b>10–15 minutes</b>, while a few missing sprites take seconds. Leave the
        tab open and the card in. The progress bar moves the whole time.</p>
     <p class="note">Close the step-1 install tab first (only one program can use
        the port at a time).</p>
     <div class="row">
       <button id="connect">🔌 Connect board</button>
-      <button id="auto" data-region="kanto" disabled>⬇️ Kanto sprites (~40 MB)</button>
-      <button id="autoj" data-region="johto" disabled>⬇️ Johto (~27 MB)</button>
-      <button id="autoh" data-region="hoenn" disabled>⬇️ Hoenn (~38 MB)</button>
-      <button id="autos" data-region="sinnoh" disabled>⬇️ Sinnoh (~33 MB)</button>
-      <button id="autou" data-region="unova" disabled>⬇️ Unova (~40 MB)</button>
-      <button id="autok" data-region="kalos" disabled>⬇️ Kalos (~21 MB)</button>
-      <button id="autoa" data-region="alola" disabled>⬇️ Alola (~24 MB)</button>
+      <button id="check" disabled>🔍 Check sprites</button>
+    </div>
+    <div id="report" hidden>
+      <table class="regions">
+        <thead><tr><th></th><th>Sprites</th><th>On the card</th><th>Status</th></tr></thead>
+        <tbody>
+          <!-- THE list of packs. The script reads data-region from these rows and
+               keeps no copy of its own: adding a region is one new row. -->
+          <tr data-region="kanto"><td><input type="checkbox"></td><td>Kanto</td><td class="have"></td><td class="st"></td></tr>
+          <tr data-region="johto"><td><input type="checkbox"></td><td>Johto</td><td class="have"></td><td class="st"></td></tr>
+          <tr data-region="hoenn"><td><input type="checkbox"></td><td>Hoenn</td><td class="have"></td><td class="st"></td></tr>
+          <tr data-region="sinnoh"><td><input type="checkbox"></td><td>Sinnoh</td><td class="have"></td><td class="st"></td></tr>
+          <tr data-region="unova"><td><input type="checkbox"></td><td>Unova</td><td class="have"></td><td class="st"></td></tr>
+          <tr data-region="kalos"><td><input type="checkbox"></td><td>Kalos</td><td class="have"></td><td class="st"></td></tr>
+          <tr data-region="alola"><td><input type="checkbox"></td><td>Alola</td><td class="have"></td><td class="st"></td></tr>
+          <!-- files with no dex number (thumbs.bin) ride in every pack -->
+          <tr data-shared><td><input type="checkbox"></td><td>Gallery thumbnails</td><td class="have"></td><td class="st"></td></tr>
+        </tbody>
+      </table>
+      <div id="problems"></div>
+      <div class="row" style="margin-top:.75rem">
+        <button id="upload" disabled>⬆️ Upload missing</button>
+      </div>
+      <p class="note">The check compares each file's size with the pack's, which is
+         what catches an upload that was cut short. A file of the right size but
+         different contents is not detected.</p>
     </div>
     <p class="note">Have your own <code>.bin</code> files? <label style="cursor:pointer;text-decoration:underline">pick them manually<input id="files" type="file" accept=".bin" multiple disabled hidden></label></p>
-    <p class="note">🎨 Want to make your own sprites? See <a href="https://github.com/DylanPDao/TamaPoke#generate-and-load-the-sprites-yourself" target="_blank">how to generate &amp; load them</a> in the repo.</p>
+    <p class="note">🎨 Want to make your own sprites? See <a href="https://github.com/josephmr/TamaPoke-Dex#generate-and-load-the-sprites-yourself" target="_blank">how to generate &amp; load them</a> in the repo.</p>
     <div class="bar" id="bar"><div></div></div>
     <pre id="log"></pre>
   </div>
@@ -149,7 +181,7 @@
      all. Tap the creature to pet it; swipe to open the Pokédex (sideways), the
      stat card (up) or set the clock (down); the physical PWR button turns the
      screen off (short press) or everything off (long press).
-     More in the <a href="https://github.com/DylanPDao/TamaPoke" target="_blank">repository</a>.</p>
+     More in the <a href="https://github.com/josephmr/TamaPoke-Dex" target="_blank">repository</a>.</p>
   <p class="note">TamaPoke was created by <b>Quique Tortosa</b> —
      <a href="https://github.com/socquique/TamaPoke" target="_blank">socquique/TamaPoke</a>.
      This is a fork that builds on his work.</p>
@@ -166,17 +198,28 @@ const supported = 'serial' in navigator;
 if (!supported) { document.getElementById('unsupported').style.display='block';
   document.getElementById('connect').disabled = true; }
 
-let port, reader, writer, lineBuf = '';
+let port, reader, writer, lineBuf = '', pendingRead = null;
+const dec = new TextDecoder();
 
+// The deadline really holds: a reader.read() that never resolves (a board that
+// says nothing) used to hang the page forever, because the deadline was only
+// checked between reads. The pending read is kept across calls, so bytes that
+// arrive after a timeout are not lost.
 async function readLine(timeoutMs = 6000) {
   const deadline = Date.now() + timeoutMs;
   while (true) {
     const nl = lineBuf.indexOf('\n');
     if (nl >= 0) { const l = lineBuf.slice(0, nl).trim(); lineBuf = lineBuf.slice(nl + 1); return l; }
-    if (Date.now() > deadline) return null;
-    const { value, done } = await reader.read();
-    if (done) return null;
-    lineBuf += new TextDecoder().decode(value);
+    const left = deadline - Date.now();
+    if (left <= 0) return null;
+    pendingRead ||= reader.read();
+    let timer;
+    const r = await Promise.race([pendingRead, new Promise((res) => { timer = setTimeout(() => res(null), left); })]);
+    clearTimeout(timer);
+    if (r === null) return null;
+    pendingRead = null;
+    if (r.done) return null;
+    lineBuf += dec.decode(r.value, { stream: true });
   }
 }
 
@@ -204,22 +247,37 @@ async function sendOne(name, data) {
   return await waitFor('DONE', 30000);
 }
 
-// splits the sprites.pak bundle (TPAK) into its individual files
-function parsePak(buf) {
-  const dv = new DataView(buf), td = new TextDecoder();
-  if (td.decode(new Uint8Array(buf, 0, 4)) !== 'TPAK') throw new Error('invalid bundle');
+// A TPAK bundle (tools/pack_bundle.py) indexes itself:
+//   "TPAK", u16 count, count x { u8 nameLen, name, u32 size }, then the data
+//   in the same order.
+// So its first few KB give every file's name, size and absolute byte offset,
+// and the page needs no separate manifest that could drift from the packs.
+// Returns null when `u8` ends before the index does (fetch more and retry).
+function parseIndex(u8) {
+  if (u8.length < 6) return null;
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (dec.decode(u8.subarray(0, 4)) !== 'TPAK') throw new Error('not a sprite pack');
   const count = dv.getUint16(4, true);
   let off = 6; const items = [];
   for (let i = 0; i < count; i++) {
-    const nl = dv.getUint8(off); off += 1;
-    const name = td.decode(new Uint8Array(buf, off, nl)); off += nl;
+    if (off + 1 > u8.length) return null;
+    const nl = u8[off]; off += 1;
+    if (off + nl + 4 > u8.length) return null;
+    const name = dec.decode(u8.subarray(off, off + nl)); off += nl;
     const size = dv.getUint32(off, true); off += 4;
     items.push({ name, size });
   }
   let pos = off;
-  for (const it of items) { it.data = new Uint8Array(buf, pos, it.size); pos += it.size; }
+  for (const it of items) { it.offset = pos; pos += it.size; }
   return items;
 }
+
+// "mons/p140.bin" -> "p140.bin". LS may print a bare name or a full path
+// depending on the ESP32 core, so both sides are compared by basename.
+const baseName = (p) => p.split('/').pop();
+// Same rule as pack_bundle.py's dex_of(): a file with no dex number in its
+// name (thumbs.bin) is shared, and rides in every pack.
+const isShared = (name) => !/\d/.test(baseName(name));
 
 async function sendAll(items) {
   const bar = document.getElementById('bar'); bar.style.display = 'block';
@@ -241,10 +299,9 @@ async function connectBoard() {
   await port.open({ baudRate: 115200 });
   reader = port.readable.getReader();
   writer = port.writable.getWriter();
-  lineBuf = '';
-  for (const b of document.querySelectorAll('[data-region]')) b.disabled = false;
+  lineBuf = ''; pendingRead = null;
+  document.getElementById('check').disabled = false;
   document.getElementById('files').disabled = false;
-  probeRegions();      // grey out any region that has no bundle to download
   document.getElementById('connect').disabled = true;
   return true;
 }
@@ -252,7 +309,7 @@ async function connectBoard() {
 document.getElementById('connect').onclick = async () => {
   try {
     await connectBoard();
-    log('Connected. Press "Load sprites".');
+    log('Connected. Press "Check sprites".');
   } catch (e) { log('Could not connect: ' + e.message); }
 };
 
@@ -327,81 +384,284 @@ document.getElementById('wifisave').onclick = async () => {
   }
 };
 
-// One bundle per region. Kanto alone is ~40 MB and all three would be ~100 MB,
-// which is GitHub's hard per-file limit -- so they are separate files, and a
-// player can take Kanto and stop, or add a region later without re-sending what
-// is already on the card.
-// Where the bundles live. They are NOT committed: each is ~40 MB, and putting
-// them in the repo would make every clone of a firmware project carry 100+ MB of
-// sprites forever. A GitHub Release hosts them outside the git history, and its
-// downloads send Access-Control-Allow-Origin, so fetch() from Pages works.
+// ---- step 2: check the card, upload only what it lacks ----
 //
-// Same origin is tried first anyway, so `python3 -m http.server` in web/ with the
-// paks sitting there works for local testing without touching this.
+// One bundle per region (GitHub's 100 MB per-file limit forces it; see
+// web/README.md), and the bundles ARE committed: they must be served
+// same-origin from Pages, because GitHub release assets send no CORS headers.
+// Same origin is tried first; PAK_RELEASE is a fallback for other hosts.
+//
+// Nothing here downloads a whole pack. The index comes from a ranged read of a
+// pack's first KB, and each upload fetches only the byte ranges of the files the
+// card lacks. Pages answers Range with 206. A server that ignores Range
+// (python's http.server) answers 200 with the whole file; that body is kept and
+// sliced, so local testing still works, just with the full download.
 const PAK_RELEASE = 'https://github.com/DylanPDao/TamaPoke/releases/latest/download';
+const INDEX_PROBE = 16384;          // the biggest index today is ~6 KB
+const RANGE_CAP = 8 * 1048576;      // at most this much of a pack in memory at once
 
 function pakUrls(region) {
   return [`sprites-${region}.pak`, `${PAK_RELEASE}/sprites-${region}.pak`];
 }
 
-async function fetchPak(region) {
+const regionRows = () => [...document.querySelectorAll('#report tr[data-region]')];
+const sharedRow = () => document.querySelector('#report tr[data-shared]');
+
+// region -> { url, items, full? } once its index is read; { error } if it has none
+const packs = {};
+
+// bytes [start, end] of `url`: { bytes } on a 206, { full } on a 200
+async function fetchRange(url, start, end) {
+  const resp = await fetch(url, { headers: { Range: `bytes=${start}-${end}` } });
+  if (resp.status === 206) return { bytes: new Uint8Array(await resp.arrayBuffer()) };
+  if (resp.ok) return { full: await resp.arrayBuffer() };
+  throw new Error('HTTP ' + resp.status);
+}
+
+async function readPakIndex(region) {
   let last;
   for (const url of pakUrls(region)) {
     try {
-      const resp = await fetch(url);
-      if (resp.ok) return await resp.arrayBuffer();
-      last = new Error('HTTP ' + resp.status);
+      for (let want = INDEX_PROBE; ; want *= 4) {
+        const r = await fetchRange(url, 0, want - 1);
+        if (r.full) {
+          const items = parseIndex(new Uint8Array(r.full));
+          if (!items) throw new Error('pack is cut short');
+          return { url, items, full: r.full };
+        }
+        const items = parseIndex(r.bytes);
+        if (items) return { url, items };
+        if (r.bytes.length < want) throw new Error('pack is cut short');
+      }
     } catch (e) { last = e; }
   }
   throw last || new Error('not found');
 }
 
-// HEAD, not a ranged GET: a ranged GET against a server that ignores Range --
-// python's http.server does -- starts streaming all 40 MB just to find out the
-// file exists. HEAD sends headers only, and both a local server and GitHub
-// releases support it.
-// A region whose sprites have not been packed yet should not present a button
-// that can only fail -- "Failed to fetch" means nothing to somebody installing
-// this for the first time.
-async function probeRegions() {
-  for (const b of document.querySelectorAll('[data-region]')) {
-    const region = b.dataset.region;
-    let found = false;
-    for (const url of pakUrls(region)) {
-      try {
-        const r = await fetch(url, { method: 'HEAD' });
-        if (r.ok) { found = true; break; }
-      } catch (e) { /* try the next */ }
-    }
-    if (!found) {
-      b.disabled = true;
-      b.textContent = b.textContent.replace(/^⬇️ /, '') .replace(/ \(.*\)$/, '') + ' — not published yet';
-      b.title = 'No sprite bundle exists for this region yet. See web/README.md.';
-    }
+async function loadIndexes() {
+  await Promise.all(regionRows().map(async (row) => {
+    const region = row.dataset.region;
+    if (packs[region]) return;
+    try { packs[region] = await readPakIndex(region); }
+    catch (e) { packs[region] = { error: e.message }; }
+  }));
+}
+
+// What the board has in /mons: Map basename -> size, or null if there is no card.
+async function listBoard() {
+  lineBuf = '';
+  // sd=0 must stop here: an unmounted card lists as empty, and reporting every
+  // region missing would send someone off to upload 240 MB at a card that is
+  // not there.
+  await writer.write(enc.encode('HEALTH\n'));
+  const health = await waitLine(['up='], 4000);
+  if (!health) throw new Error('the board did not answer HEALTH');
+  if (!/\bsd=1\b/.test(health)) return null;
+
+  await writer.write(enc.encode('LS\n'));
+  const files = new Map();
+  while (true) {
+    const l = await readLine(15000);     // per line: a full card lists ~1600 files
+    if (l === null) throw new Error('the board stopped answering LS');
+    if (l === 'DONE') return files;
+    // The game's own log lines can land in the middle; take only "name size".
+    const m = l.match(/^(\S+\.bin) (\d+)$/i);
+    if (m) files.set(baseName(m[1]), +m[2]);
   }
 }
 
-async function loadRegion(btn) {
-  const region = btn.dataset.region;
-  if (!writer) { log('Connect the board first.'); return; }
-  btn.disabled = true;
-  log(`Downloading the ${region} sprite bundle (this is the slow part)...`);
-  let items;
-  try {
-    items = parsePak(await fetchPak(region));
-  } catch (e) {
-    log(`Could not download the ${region} bundle: ` + e.message);
-    log(`If this repo has no release yet, that is why -- see web/README.md.`);
-    btn.disabled = false;
-    return;
-  }
-  log(`${items.length} ${region} sprites. Sending over USB...`);
-  await sendAll(items);
-  log(`${region} done. You can load another region, or stop here.`);
+const mb = (n) => (n / 1048576).toFixed(n < 1048576 ? 2 : 1) + ' MB';
+
+// Every file a pack carries, with what the card has of it.
+//   ok       same name, same size
+//   missing  not on the card
+//   bad      on the card at the wrong size: how a cut-short PUT shows up,
+//            since PUT writes in place
+function classify(item, board) {
+  const have = board.get(baseName(item.name));
+  return { ...item, have, state: have === undefined ? 'missing' : have === item.size ? 'ok' : 'bad' };
 }
-// Driven off the markup, so adding a region is ONE new button and nothing
-// else. This was three separate hardcoded id lists.
-for (const b of document.querySelectorAll('[data-region]')) b.onclick = () => loadRegion(b);
+
+let report = null;   // { groups: [{ row, files, need }], extra }
+
+function diagnose(board) {
+  const groups = [];
+  const known = new Set();
+  const shared = new Map();      // shared name -> item, from the first pack that has it
+  for (const row of regionRows()) {
+    const pack = packs[row.dataset.region];
+    if (pack.error) { groups.push({ row, error: pack.error, files: [], need: [] }); continue; }
+    const files = [];
+    for (const it of pack.items) {
+      known.add(baseName(it.name));
+      const item = { ...it, pack };
+      if (isShared(it.name)) { if (!shared.has(it.name)) shared.set(it.name, item); }
+      else files.push(classify(item, board));
+    }
+    groups.push({ row, files, need: files.filter((f) => f.state !== 'ok') });
+  }
+  const sfiles = [...shared.values()].map((it) => classify(it, board));
+  groups.push({ row: sharedRow(), shared: true, files: sfiles, need: sfiles.filter((f) => f.state !== 'ok') });
+  const extra = [...board.keys()].filter((n) => !known.has(n)).sort();
+  return { groups, extra };
+}
+
+function renderReport() {
+  const box = document.getElementById('problems');
+  box.textContent = '';
+  for (const g of report.groups) {
+    const box2 = g.row.querySelector('input'), have = g.row.querySelector('.have'), st = g.row.querySelector('.st');
+    st.className = 'st';
+    if (g.error) {
+      box2.checked = false; box2.disabled = true;
+      have.textContent = '';
+      st.textContent = 'not published yet'; st.classList.add('off');
+      st.title = 'No sprite pack exists for this region yet (' + g.error + '). See web/README.md.';
+      continue;
+    }
+    const ok = g.files.length - g.need.length;
+    const bad = g.need.filter((f) => f.state === 'bad').length;
+    have.textContent = `${ok} / ${g.files.length}`;
+    box2.disabled = g.need.length === 0;
+    if (g.need.length === 0) {
+      st.textContent = 'Complete'; st.classList.add('ok'); box2.checked = false;
+    } else if (!g.shared && ok === 0 && bad === 0) {
+      // Never installed may be the player's choice: not ticked for them.
+      st.textContent = `Not installed (${mb(g.need.reduce((s, f) => s + f.size, 0))})`;
+      st.classList.add('off'); box2.checked = false;
+    } else {
+      st.textContent = g.shared && ok === 0 ? 'Missing'
+        : `Incomplete: ${g.need.length - bad} missing` + (bad ? `, ${bad} wrong size` : '');
+      st.classList.add('bad'); box2.checked = true;
+    }
+    if (g.need.length && (ok || bad || g.shared)) {
+      const d = document.createElement('details');
+      const s = document.createElement('summary');
+      s.textContent = `${g.row.cells[1].textContent}: ${g.need.length} file(s) to send`;
+      const ul = document.createElement('ul');
+      for (const f of g.need) {
+        const li = document.createElement('li');
+        li.textContent = f.state === 'bad'
+          ? `${baseName(f.name)}: card has ${f.have} B, pack has ${f.size} B`
+          : `${baseName(f.name)}: missing`;
+        ul.append(li);
+      }
+      d.append(s, ul); box.append(d);
+    }
+  }
+  if (report.extra.length) {
+    const d = document.createElement('details');
+    const s = document.createElement('summary');
+    s.textContent = `Other files on the card (${report.extra.length}), in no pack; left alone`;
+    const ul = document.createElement('ul');
+    for (const n of report.extra) { const li = document.createElement('li'); li.textContent = n; ul.append(li); }
+    d.append(s, ul); box.append(d);
+  }
+  document.getElementById('report').hidden = false;
+  updateUploadButton();
+}
+
+function wanted() {
+  if (!report) return [];
+  return report.groups.filter((g) => g.row.querySelector('input').checked).flatMap((g) => g.need);
+}
+
+function updateUploadButton() {
+  const files = wanted(), b = document.getElementById('upload');
+  const bytes = files.reduce((s, f) => s + f.size, 0);
+  b.disabled = files.length === 0;
+  b.textContent = files.length ? `⬆️ Upload ${files.length} missing file(s) (${mb(bytes)})` : '⬆️ Upload missing';
+}
+for (const row of [...regionRows(), sharedRow()]) row.querySelector('input').onchange = updateUploadButton;
+
+async function runCheck() {
+  log('Reading the sprite packs...');
+  await loadIndexes();
+  log('Listing the card...');
+  const board = await listBoard();
+  if (!board) {
+    log('No microSD detected (HEALTH says sd=0). Put a card in, restart the board and check again.');
+    document.getElementById('report').hidden = true;
+    report = null;
+    return false;
+  }
+  report = diagnose(board);
+  renderReport();
+  const need = report.groups.reduce((s, g) => s + g.need.length, 0);
+  log(`The card holds ${board.size} file(s). ${need ? need + ' file(s) are missing or the wrong size across all packs.' : 'Every pack is complete.'}`);
+  return true;
+}
+
+// Adjacent files of one pack become one byte range, so a whole region is one
+// request (cut at RANGE_CAP) and a scattered few are a few.
+function ranges(files) {
+  const byPack = new Map();
+  for (const f of files) { if (!byPack.has(f.pack)) byPack.set(f.pack, []); byPack.get(f.pack).push(f); }
+  const out = [];
+  for (const [pack, list] of byPack) {
+    list.sort((a, b) => a.offset - b.offset);
+    let cur = null;
+    for (const f of list) {
+      if (cur && f.offset === cur.end && f.offset + f.size - cur.start <= RANGE_CAP) {
+        cur.files.push(f); cur.end = f.offset + f.size;
+      } else {
+        cur = { pack, start: f.offset, end: f.offset + f.size, files: [f] };
+        out.push(cur);
+      }
+    }
+  }
+  return out;
+}
+
+async function rangeBytes(r) {
+  if (!r.pack.full) {
+    const got = await fetchRange(r.pack.url, r.start, r.end - 1);
+    if (got.full) r.pack.full = got.full;      // the server ignored Range: keep it, slice below
+    else if (got.bytes.length !== r.end - r.start) throw new Error('short read from ' + r.pack.url);
+    else return got.bytes;
+  }
+  return new Uint8Array(r.pack.full, r.start, r.end - r.start);
+}
+
+async function uploadMissing() {
+  const files = wanted();
+  if (!files.length) return;
+  const total = files.reduce((s, f) => s + f.size, 0);
+  const bar = document.getElementById('bar'); bar.style.display = 'block';
+  const fill = bar.firstElementChild; fill.style.width = '0';
+  log(`Sending ${files.length} file(s), ${mb(total)}...`);
+  let sent = 0, fail = 0;
+  // One range in memory at a time: fetch it, send its files, then the next.
+  for (const r of ranges(files)) {
+    let bytes;
+    try { bytes = await rangeBytes(r); }
+    catch (e) { log(`   could not download ${r.files.length} file(s): ${e.message}`); fail += r.files.length; continue; }
+    for (const f of r.files) {
+      if (!await sendOne(f.name, bytes.subarray(f.offset - r.start, f.offset - r.start + f.size))) {
+        log('   failed ' + f.name); fail++;
+      }
+      sent += f.size;
+      fill.style.width = (sent / total * 100) + '%';
+    }
+  }
+  log(fail ? `${fail} file(s) failed. Checking the card again...` : 'Sent. Checking the card again...');
+}
+
+async function busy(fn) {
+  const btns = ['check', 'upload'].map((id) => document.getElementById(id));
+  for (const b of btns) b.disabled = true;
+  try { await fn(); }
+  catch (e) { log('Error: ' + e.message); }
+  finally {
+    document.getElementById('check').disabled = false;
+    if (report) updateUploadButton();
+  }
+}
+
+document.getElementById('check').onclick = () => busy(runCheck);
+// The re-check afterwards is the real report: whatever did not land shows up
+// as missing or the wrong size, whatever sendOne() thought happened.
+document.getElementById('upload').onclick = () => busy(async () => { await uploadMissing(); await runCheck(); });
 
 document.getElementById('files').onchange = async (ev) => {
   const files = [...ev.target.files];
