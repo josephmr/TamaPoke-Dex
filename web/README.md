@@ -44,7 +44,12 @@ cd web && python3 -m http.server 8000
 
 ## End-user flow
 
-1. **Install TamaPoke** → flashes the firmware (pick the USB port; tick "Erase
+1. **Back up my save** (updating only) → runs `EXPORT` on the board and
+   downloads `tamapoke-save-<date>.txt`, the block of `IMPORT` lines. Nothing
+   is saved unless the byte count matches the block's header. Pasting the file
+   into a serial console restores it. The button closes the port it opened, and
+   pressing Install closes any open one, since ESP Web Tools needs it free.
+   **Install TamaPoke** → flashes the firmware (pick the USB port; tick "Erase
    device" for a fresh board).
 2. **Connect board** → **Check sprites**. The page asks the board for `HEALTH`
    (no card, `sd=0`, stops here) and `LS`, reads each pack's index, and shows

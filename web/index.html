@@ -77,6 +77,13 @@
   <div class="step">
     <p>Plug the board in via USB and press install. Pick the port and wait.
        Takes about a minute. No drivers needed on any OS.</p>
+    <p>Updating a board that already has a game on it? Back up your save first.
+       It downloads a small text file; pasting its contents into a serial
+       console restores the save.</p>
+    <div class="row" style="margin-bottom:1rem">
+      <button id="backup">💾 Back up my save</button>
+      <span id="backupmsg" class="note"></span>
+    </div>
     <esp-web-install-button manifest="manifest.json">
       <button slot="activate">⚡ Install TamaPoke</button>
       <span slot="unsupported">Browser not supported (use Chrome/Edge).</span>
@@ -92,9 +99,10 @@
        <b>Installers before v2.7 erased it every time, without asking.</b>
        They shipped one image covering the whole start of flash, the save
        included, and were configured to wipe the chip before writing. Both are
-       fixed here. Even so, <code>EXPORT</code> on the serial console is the
-       only real safety net: it prints your whole save as a block of
-       <code>IMPORT</code> lines, and pasting that block back restores it.
+       fixed here. Even so, a backup is the only real safety net: <b>Back up
+       my save</b> above runs <code>EXPORT</code> on the board and saves the
+       whole save as a block of <code>IMPORT</code> lines, and pasting that
+       block back into a serial console restores it.
        Worth doing before any update you care about.<br><br>
        A fresh board with nothing on it can be erased safely, and on a board
        that has never run TamaPoke it makes no difference either way.</p>
@@ -305,6 +313,84 @@ async function connectBoard() {
   document.getElementById('connect').disabled = true;
   return true;
 }
+
+// Gives the port back. Step 1's installer (ESP Web Tools) opens the port
+// itself and cannot while this page holds it -- and "back up, then install"
+// is exactly the order the page asks for.
+async function disconnectBoard() {
+  if (!port) return;
+  try { await reader.cancel(); } catch (e) { /* already closed */ }
+  try { reader.releaseLock(); } catch (e) {}
+  try { writer.releaseLock(); } catch (e) {}
+  try { await port.close(); } catch (e) {}
+  port = reader = writer = null;
+  lineBuf = ''; pendingRead = null;
+  document.getElementById('check').disabled = true;
+  document.getElementById('upload').disabled = true;
+  document.getElementById('files').disabled = true;
+  document.getElementById('connect').disabled = !supported;
+}
+// Capture phase, so the port is released before the installer's own handler
+// asks for it. Its port picker waits on the user, long enough for the close.
+document.querySelector('esp-web-install-button').addEventListener('click', () => { disconnectBoard(); }, true);
+
+// ---- step 1: back up the save ----
+// The board's EXPORT prints
+//   # TamaPoke save, <n> bytes. Paste this whole block back.
+//   IMPORT <hex>            (48 bytes a line)
+//   IMPORT                  (the empty one commits)
+// or EXPORT FAIL. The game's own log lines can land in between and are
+// skipped. Nothing is saved unless the block is whole: a backup quietly cut
+// short is worse than none, and saveImport() would refuse it at restore time
+// anyway -- too late to take another.
+async function readExport() {
+  lineBuf = '';
+  await writer.write(enc.encode('EXPORT\n'));
+  let header = null, total = -1;
+  const chunks = [];
+  while (true) {
+    const l = await readLine(4000);
+    if (l === null) throw new Error('the board stopped answering EXPORT');
+    if (l === 'EXPORT FAIL') throw new Error('the board could not read its save (EXPORT FAIL)');
+    const h = l.match(/^# TamaPoke save, (\d+) bytes/);
+    if (h) { header = l; total = +h[1]; chunks.length = 0; continue; }
+    if (!header) continue;                 // anything before the block
+    if (l === 'IMPORT') break;
+    const m = l.match(/^IMPORT ([0-9A-Fa-f]+)$/);
+    if (!m) continue;                      // the game's chatter
+    if (m[1].length % 2) throw new Error('a line of the save arrived damaged');
+    chunks.push(l);
+  }
+  const bytes = chunks.reduce((s, c) => s + (c.length - 7) / 2, 0);
+  if (bytes !== total) throw new Error(`the save arrived incomplete (${bytes} of ${total} bytes)`);
+  return { header, chunks, total };
+}
+
+document.getElementById('backup').onclick = async () => {
+  const btn = document.getElementById('backup'), msg = document.getElementById('backupmsg');
+  btn.disabled = true; msg.textContent = 'Reading the save...';
+  const opened = !writer;
+  try {
+    await connectBoard();
+    const { header, chunks, total } = await readExport();
+    const now = new Date(), p = (n) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}`;
+    const name = `tamapoke-save-${stamp}.txt`;
+    const text = [`# Saved by the TamaPoke installer, ${now.toLocaleString()}`, header, ...chunks, 'IMPORT', ''].join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    msg.textContent = `✅ Saved ${name} (${total} bytes of save).`;
+  } catch (e) {
+    msg.textContent = '⚠️ No backup saved: ' + e.message;
+  } finally {
+    // Only release a connection this button opened; steps 2 and 3 keep theirs.
+    if (opened) await disconnectBoard();
+    btn.disabled = false;
+  }
+};
 
 document.getElementById('connect').onclick = async () => {
   try {
@@ -573,7 +659,7 @@ function wanted() {
 function updateUploadButton() {
   const files = wanted(), b = document.getElementById('upload');
   const bytes = files.reduce((s, f) => s + f.size, 0);
-  b.disabled = files.length === 0;
+  b.disabled = files.length === 0 || !writer;    // the report outlives a disconnect
   b.textContent = files.length ? `⬆️ Upload ${files.length} missing file(s) (${mb(bytes)})` : '⬆️ Upload missing';
 }
 for (const row of [...regionRows(), sharedRow()]) row.querySelector('input').onchange = updateUploadButton;
