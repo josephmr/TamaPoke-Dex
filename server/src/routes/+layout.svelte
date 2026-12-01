@@ -1,0 +1,53 @@
+<script>
+  let { children } = $props();
+</script>
+
+<div class="page">
+  {@render children()}
+  <footer>
+    TamaPoke online Pokedex &middot; a personal, non-commercial fan project.
+    Sprites from the <a href="https://sprites.pmdcollab.org/">PMD SpriteCollab</a> (CC BY-NC 4.0).
+    Pok&eacute;mon is &copy; Nintendo / Creatures / GAME FREAK; this site is not affiliated with them.
+  </footer>
+</div>
+
+<style>
+  :global(:root) {
+    --bg: #f4f1e8;
+    --card: #fffdf7;
+    --ink: #2b2b2b;
+    --muted: #7a7466;
+    --line: #e3ddcc;
+    --accent: #d9443a;
+    --ok: #3f9b5b;
+    --gold: #e0a800;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :global(:root) {
+      --bg: #17181b;
+      --card: #202226;
+      --ink: #ecebe6;
+      --muted: #9a978e;
+      --line: #33363c;
+    }
+  }
+  :global(body) {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  :global(a) { color: var(--accent); }
+  .page {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 24px 16px 48px;
+  }
+  footer {
+    margin-top: 48px;
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+  }
+</style>
