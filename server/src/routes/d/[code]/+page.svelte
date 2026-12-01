@@ -124,19 +124,6 @@
   }
 
   const title = $derived(`${d.trainer || 'A trainer'}'s Pokedex: ${total}/${DEX.dexCount}`);
-
-  let copied = $state(false);
-  async function share() {
-    const url = page.url.href;
-    try {
-      if (navigator.share) await navigator.share({ title, url });
-      else {
-        await navigator.clipboard.writeText(url);
-        copied = true;
-        setTimeout(() => (copied = false), 1500);
-      }
-    } catch {}
-  }
 </script>
 
 <svelte:head>
@@ -203,9 +190,6 @@
       {/each}
     </div>
   {/if}
-  <div class="actions">
-    <button onclick={share}>{copied ? 'Link copied' : 'Share'}</button>
-  </div>
 </header>
 
 
@@ -334,7 +318,6 @@
   .big { font-size: 28px; font-weight: 700; color: var(--ink); }
   .big.gold { color: var(--gold); }
   .of { color: var(--muted); margin-left: 2px; }
-  .actions { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; }
   button {
     font: 600 14px system-ui, sans-serif;
     padding: 7px 14px;
