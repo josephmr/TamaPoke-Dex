@@ -31,6 +31,13 @@
   code { background:#0001; padding:.1em .4em; border-radius:5px; }
   a { color:var(--accent); }
   .note { font-size:.9rem; color:#6b6b76; }
+  #netlog { font-family: ui-monospace, monospace; font-size:.85rem; background:#1b1b25; color:#d8dcf0;
+            border-radius:10px; padding:.75rem 1rem; margin-top:1rem; max-height:160px; overflow:auto; white-space:pre-wrap; }
+  #netlog:empty { display:none; }
+  .wifi { display:grid; gap:.6rem; max-width:420px; }
+  .wifi label { display:grid; gap:.25rem; font-weight:500; }
+  .wifi label.small { display:flex; gap:.4rem; align-items:center; font-weight:400; font-size:.9rem; }
+  .wifi input:not([type=checkbox]) { font:inherit; padding:.5rem .7rem; border-radius:8px; border:1px solid var(--track); }
 </style>
 </head>
 <body>
@@ -109,6 +116,32 @@
     <p class="note">🎨 Want to make your own sprites? See <a href="https://github.com/DylanPDao/TamaPoke#generate-and-load-the-sprites-yourself" target="_blank">how to generate &amp; load them</a> in the repo.</p>
     <div class="bar" id="bar"><div></div></div>
     <pre id="log"></pre>
+  </div>
+
+  <h2><span class="num">3</span>Put your Pokédex online (optional)</h2>
+  <div class="step">
+    <p>The board can publish its Pokédex to a web page you can share. Give it your
+       Wi-Fi once, here. It only switches the radio on for the few seconds a sync
+       takes, a little after a new species joins your Pokédex, and never during a
+       LAN battle. The share link and a QR code are on the board too: swipe down,
+       then page right to the last page of the player card.</p>
+    <div class="wifi">
+      <label>Wi-Fi name <input id="ssid" maxlength="32" autocomplete="off" spellcheck="false"></label>
+      <label>Password <input id="pass" type="password" maxlength="64" autocomplete="off"></label>
+      <label class="small"><input id="showpass" type="checkbox"> show</label>
+      <details>
+        <summary class="note">Using your own dex server?</summary>
+        <label>Server <input id="syncurl" placeholder="https://dex.example.com" spellcheck="false"></label>
+        <p class="note">Leave empty to keep the server the firmware was built with.</p>
+      </details>
+      <div class="row">
+        <button id="wifisave">📶 Save Wi-Fi and sync now</button>
+      </div>
+    </div>
+    <p class="note">The password goes to the board over this USB cable and nowhere else.
+       It is stored on the board, never printed back by it, and the dex server never sees it.</p>
+    <p id="sharebox" class="note" hidden>🔗 Your Pokédex: <a id="sharelink" target="_blank"></a></p>
+    <pre id="netlog"></pre>
   </div>
 
   <h2>How to play</h2>
@@ -200,19 +233,98 @@ async function sendAll(items) {
   log(`Done (${done - fail}/${items.length}). Restart the board (PWR button).`);
 }
 
+// One serial connection for the whole page: step 2 (sprites) and step 3 (Wi-Fi)
+// share it, since only one reader may hold the port.
+async function connectBoard() {
+  if (writer) return true;
+  port = await navigator.serial.requestPort();
+  await port.open({ baudRate: 115200 });
+  reader = port.readable.getReader();
+  writer = port.writable.getWriter();
+  lineBuf = '';
+  for (const b of document.querySelectorAll('[data-region]')) b.disabled = false;
+  document.getElementById('files').disabled = false;
+  probeRegions();      // grey out any region that has no bundle to download
+  document.getElementById('connect').disabled = true;
+  return true;
+}
+
 document.getElementById('connect').onclick = async () => {
   try {
-    port = await navigator.serial.requestPort();
-    await port.open({ baudRate: 115200 });
-    reader = port.readable.getReader();
-    writer = port.writable.getWriter();
-    lineBuf = '';
+    await connectBoard();
     log('Connected. Press "Load sprites".');
-    for (const b of document.querySelectorAll('[data-region]')) b.disabled = false;
-    document.getElementById('files').disabled = false;
-    probeRegions();      // grey out any region that has no bundle to download
-    document.getElementById('connect').disabled = true;
   } catch (e) { log('Could not connect: ' + e.message); }
+};
+
+// ---- step 3: Wi-Fi for the online Pokedex ----
+const netlog = (m) => { const el = document.getElementById('netlog'); el.textContent += m + '\n'; el.scrollTop = el.scrollHeight; };
+
+// Text -> hex of its UTF-8 bytes. The board's WIFISSIDX/WIFIPASSX take hex so a
+// password with spaces at either end survives the console trimming the line.
+function toHex(s) {
+  return [...enc.encode(s)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Reads lines until one starts with any of `prefixes`; returns it, or null.
+async function waitLine(prefixes, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const l = await readLine(deadline - Date.now());
+    if (l === null) return null;
+    if (prefixes.some((p) => l.startsWith(p))) return l;
+  }
+  return null;
+}
+
+async function boardCmd(line, okPrefix) {
+  await writer.write(enc.encode(line + '\n'));
+  const r = await waitLine([okPrefix, 'ERR'], 4000);
+  if (!r || r.startsWith('ERR')) throw new Error(r || 'the board did not answer');
+  return r;
+}
+
+document.getElementById('showpass').onchange = (ev) => {
+  document.getElementById('pass').type = ev.target.checked ? 'text' : 'password';
+};
+
+document.getElementById('wifisave').onclick = async () => {
+  const btn = document.getElementById('wifisave');
+  const ssid = document.getElementById('ssid').value;
+  const pass = document.getElementById('pass').value;
+  const url = document.getElementById('syncurl').value.trim();
+  if (!ssid) { netlog('Enter the Wi-Fi name first.'); return; }
+  if (enc.encode(ssid).length > 32) { netlog('That Wi-Fi name is too long (32 bytes at most).'); return; }
+  if (enc.encode(pass).length > 64) { netlog('That password is too long (64 bytes at most).'); return; }
+  btn.disabled = true;
+  try {
+    await connectBoard();
+    await boardCmd('WIFISSIDX ' + toHex(ssid), 'net: wifi name set');
+    await boardCmd(pass ? 'WIFIPASSX ' + toHex(pass) : 'WIFIPASS', 'net: wifi password set');
+    if (url) await boardCmd('SYNCURL ' + url, 'net: server');
+    netlog('Saved on the board. Joining the Wi-Fi and syncing (up to 30 s)...');
+    await writer.write(enc.encode('SYNC\n'));
+    const started = await waitLine(['net: sync started', 'net: sync '], 4000);
+    if (!started || !started.startsWith('net: sync started')) throw new Error(started || 'the board did not start a sync');
+    const r = await waitLine(['net: sync OK', 'net: sync failed'], 45000);
+    if (!r) throw new Error('no answer from the board within 45 s');
+    if (r.startsWith('net: sync failed')) {
+      netlog(r.replace('net: ', ''));
+      if (r.includes('CANNOT JOIN')) netlog('Check the Wi-Fi name and password. The board only joins 2.4 GHz networks.');
+      if (r.includes('NO SERVER')) netlog('The Wi-Fi worked, but the dex server could not be reached.');
+      return;
+    }
+    const share = (r.match(/share=(\S+)/) || [])[1];
+    netlog('Synced!');
+    if (share && share !== '-') {
+      const a = document.getElementById('sharelink');
+      a.href = share; a.textContent = share;
+      document.getElementById('sharebox').hidden = false;
+    }
+  } catch (e) {
+    netlog('Could not set up Wi-Fi: ' + e.message);
+  } finally {
+    btn.disabled = false;
+  }
 };
 
 // One bundle per region. Kanto alone is ~40 MB and all three would be ~100 MB,

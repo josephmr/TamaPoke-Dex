@@ -17,6 +17,10 @@ Personal, non-commercial fan project. Code MIT; sprites CC BY-NC (PMD SpriteColl
 | `audio.cpp/.h` | ES8311 codec over I2S |
 | `rtcbat.cpp/.h` | PCF85063 RTC + AXP2101 battery/PMU/PWR button |
 | `sdmon.cpp/.h` | SD sprite streaming + USB `PUT` file transfer |
+| `netsync.cpp/.h` | Online Pokedex: config in NVS `"tpnet"`, identity, JSON body, when to sync, console commands. No radio code: links into the emulator and every test |
+| `netwifi.cpp` / `netca.h` | The board's sync transport (Wi-Fi + HTTPS on its own FreeRTOS task) and the pinned Let's Encrypt roots. Not built in the emulator; `tools/emu/netemu.cpp` stands in (it really POSTs, with curl) |
+| `qrgen.c/.h` | Vendored ricmoo/QRCode, renamed (ESP-IDF has its own `qrcode.h`) |
+| `server/` | The online Pokedex server: SvelteKit + SQLite, one Dockerfile (see `server/README.md`) |
 | `pin_config.h` | Board pinout — from the official Waveshare repo, don't invent values |
 | `tools/*.py` | Sprite pipeline (PMD fetch/pack, thumbs, bundle, USB send) |
 | `tools/emu/` | Desktop emulator: runs the real firmware in an SDL window |
@@ -243,6 +247,11 @@ that have each cost a real bug:
   unsigned `now - lastInteract` dimmed the panel on every tap (`dim_test`, via
   `g_touchReadUs`). **A class holding a `Preferences` must not be copied
   naively** -- `Pet` gives its copies a fresh, unopened store.
+  And the stub had ONE flat key space for every namespace, so `clear()` on
+  `"tamapoke"` (WIPE) also erased `"tpnet"` here while it never does on the
+  board -- which would have let a test "prove" either behaviour. Every
+  namespace other than `"tamapoke"` now has its own store (`nvsFor()`), and
+  `nvs()` is still the game's, so existing tests read it unchanged.
 - **A missing `gfx->flush()`.** `--shot` reads `gfx->buffer()` directly and
   never consults `frameReady`, so a frozen panel photographs perfectly. That is
   what `flush_test` is for.
@@ -299,6 +308,33 @@ On hardware, verify over the serial console (115200):
 
 To exercise long-horizon logic in minutes, temporarily lower `PET_TICK_MS`,
 `MINUTES_PER_LEVEL` and `FAREWELL_AGE_MIN` in `pet.h`.
+
+## Online Pokedex (v3.14)
+
+The board uploads its Pokedex to `server/`; `/d/<code>` shows it. Design points
+worth not undoing:
+
+- **Identity is MAC + secret, trust on first use.** The secret is made once and
+  lives in NVS `"tpnet"`, which WIPE does not touch and EXPORT never includes (an
+  EXPORT block gets pasted into bug reports). `NETFORGET` keeps it on purpose:
+  the server refuses a new one. A board whose flash was fully erased needs
+  `admin.js reset-secret` server-side.
+- **The server ORs, never replaces.** A Pokedex only grows, so a WIPEd board or a
+  late upload cannot erase anything. Do not "fix" a stale entry by replacing.
+- **An automatic sync starts only with the panel dimmed or off**, like the
+  deferred save, and only when `NetSync::fingerprint()` changed. Level is NOT in
+  the fingerprint, or it would sync every hour for nothing.
+- **The radio has one owner.** `lanOffer()` refuses while `netSync.busy()`, and
+  netSync refuses while `lan.live()`. `netui_test` checks both through the real
+  callers.
+- **The QR library does not check capacity** (`@TODO: Return error if data is too
+  big` in `qrgen.c`) and overruns a stack buffer if given too small a version.
+  `qrVersionFor()` picks it from a table; `netui_test` pins every length.
+- **The board only trusts Let's Encrypt** (`netca.h`). A server behind another CA
+  reports NO SERVER on every sync until its root is added.
+- After a dex expansion, re-run `tools/export_web_dex.py` so the web page knows
+  the new species. It reads `dex_data.py`, `names.h`, `trainers.h` and
+  `thumbs.bin`, and never restates any of them (trap #2).
 
 ## Constraints worth remembering
 

@@ -52,6 +52,9 @@ Huge thanks to that whole community for an enormous amount of work.
 | Board and pinout | [Waveshare ESP32-S3-Touch-AMOLED-1.75](https://www.waveshare.com/wiki/ESP32-S3-Touch-AMOLED-1.75) |
 | Web installer | [ESP Web Tools](https://esphome.github.io/esp-web-tools/) (Nabu Casa) |
 | 5x7 bitmap font in `tools/emu/font.cpp` | [Adafruit_GFX](https://github.com/adafruit/Adafruit-GFX-Library) © 2012 Adafruit Industries, BSD licence |
+| QR code generator (`qrgen.c` / `qrgen.h`, vendored, one small change noted in the header) | [ricmoo/QRCode](https://github.com/ricmoo/QRCode) © 2017 Richard Moore and Project Nayuki, MIT licence |
+| Root certificates in `netca.h` | [ISRG Root X1 and X2](https://letsencrypt.org/certificates/) (Let's Encrypt), public CA certificates |
+| Online Pokédex server (`server/`) | [SvelteKit](https://svelte.dev/) and [better-sqlite3](https://github.com/WiseLibs/better-sqlite3), MIT licence |
 
 TamaPoke's own code (firmware and tools) is original work by Quique Tortosa and
 the contributors to this fork, MIT licensed. It contains no decompiled or

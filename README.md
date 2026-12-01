@@ -3,7 +3,7 @@
 [![Flash in browser](https://img.shields.io/badge/flash-in%20browser-FF6B00?logo=googlechrome&logoColor=white)](https://dylanpdao.github.io/TamaPoke/web/)
 [![MakerWorld](https://img.shields.io/badge/MakerWorld-3D%20case-00AE42?logo=bambulab&logoColor=white)](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)
 ![Board](https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white)
-![Firmware](https://img.shields.io/badge/firmware-v3.13-8A2BE2)
+![Firmware](https://img.shields.io/badge/firmware-v3.14-8A2BE2)
 ![Code](https://img.shields.io/badge/code-MIT-blue)
 ![Languages](https://img.shields.io/badge/languages-6-FFCB05)
 [![Stars](https://img.shields.io/github/stars/DylanPDao/TamaPoke?style=flat&logo=github&color=yellow)](https://github.com/DylanPDao/TamaPoke/stargazers)
@@ -105,6 +105,41 @@ way. Same reasoning that makes Hoenn Emerald throughout.
 | Trainer card | Johto badges | The box |
 |---|---|---|
 | <img src="docs/screens/player.png" width="240"> | <img src="docs/screens/player2.png" width="240"> | <img src="docs/screens/box.png" width="240"> |
+
+## Online Pokédex
+
+A board can publish the Pokédex it has filled to a small web server, so anyone
+with the link can see it.
+
+- **Set up once** from the installer page (step 3): enter the Wi-Fi name and
+  password, press *Save Wi-Fi and sync now*. Or on the serial console:
+  `WIFISSID <name>`, `WIFIPASS <password>`, `SYNC`.
+- **Find your link** on the board: swipe down for the player card and page to the
+  last page, **ONLINE**. It shows the share code (like `K7QM-2XRA`), a QR code of
+  `https://<server>/d/<code>`, when it last synced, and **SYNC NOW**. `NETINFO` on
+  the console prints the same link.
+- **It syncs by itself** when something the page shows has changed (a new
+  species, a shiny, a badge, the trainer name, the current creature) and the panel
+  has dimmed or gone off, at most every 15 minutes. After a failure it waits
+  15 min, then 1 h, then 4 h. Levelling up alone does not trigger a sync. The radio
+  is on only for the seconds a sync takes, and never during a LAN battle.
+- **Each board is its own Pokédex.** A board is identified by its factory MAC
+  address plus a random secret made on its first boot. The server remembers the
+  secret the first time it sees a board and refuses any other. The MAC is never
+  shown publicly; the share code is a separate random value, and
+  `NETNEWLINK` swaps it for a new one (the old link stops working).
+- **The online Pokédex only grows.** Each upload is merged into what the server
+  already has (a bitwise OR), so a `WIPE`, a new game, or an old upload arriving
+  late never removes anything.
+- **`WIPE` keeps the Wi-Fi and the identity.** They live in their own NVS namespace
+  (`tpnet`), separate from the game save, and `EXPORT` never includes them.
+  `NETFORGET` clears the Wi-Fi and the server; the secret is kept, because the
+  server would refuse a new one.
+
+The server is in [`server/`](server/README.md): SvelteKit + SQLite in one
+Dockerfile. Point the firmware at your own deployment by changing
+`NET_DEFAULT_URL` in `netsync.h` before building, or per board with
+`SYNCURL https://your.server`.
 
 ## Status
 
@@ -414,6 +449,9 @@ started without it.
 | SensorLib | Lewis He | CST9217 touch + PCF85063 RTC |
 | XPowersLib | Lewis He | AXP2101 PMU (battery, brightness, PWR button) |
 | ESP_I2S (bundled in the ESP32 core) | Espressif | I2S to the ES8311 codec |
+| WiFi, WiFiClientSecure, HTTPClient (bundled in the ESP32 core) | Espressif | online Pokédex sync |
+
+The QR code generator is vendored (`qrgen.c`), so it needs no install.
 
 ## IDE setup / build
 
@@ -713,6 +751,12 @@ runaway-ready state) · `WIPE` (factory reset → new game) · `BEEP` (audio tes
 `PARTY` / `PARTY <dex>` / `PARTY CLEAR` (inspect and fill the party) ·
 `TIME <epoch>` / `RTCSET <epoch>` · `HEALTH` (uptime + heap for the soak test) ·
 `LS` / `PUT` (SD files).
+
+Online Pokédex: `WIFISSID <name>` · `WIFIPASS <password>` (empty for an open
+network) · `WIFISSIDX` / `WIFIPASSX <hex>` (the same, hex-encoded, which the
+installer page uses so edge spaces survive) · `SYNCURL <url>` · `SYNC` ·
+`NETINFO` (id, status and share link; never the password) · `NETNEWLINK` (new
+share code) · `NETFORGET` (drop the Wi-Fi and server; the identity stays).
 
 To test fast: lower `PET_TICK_MS`, `MINUTES_PER_LEVEL` and `FAREWELL_AGE_MIN` in `pet.h`.
 
