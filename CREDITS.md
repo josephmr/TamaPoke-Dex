@@ -53,7 +53,7 @@ Huge thanks to that whole community for an enormous amount of work.
 | Web installer | [ESP Web Tools](https://esphome.github.io/esp-web-tools/) (Nabu Casa) |
 | 5x7 bitmap font in `tools/emu/font.cpp` | [Adafruit_GFX](https://github.com/adafruit/Adafruit-GFX-Library) © 2012 Adafruit Industries, BSD licence |
 | QR code generator (`qrgen.c` / `qrgen.h`, vendored, one small change noted in the header) | [ricmoo/QRCode](https://github.com/ricmoo/QRCode) © 2017 Richard Moore and Project Nayuki, MIT licence |
-| Root certificates in `netca.h` | [ISRG Root X1 and X2](https://letsencrypt.org/certificates/) (Let's Encrypt), public CA certificates |
+| Root certificates in `netca.h` | Public root CA certificates (Let's Encrypt, Google Trust Services, GlobalSign, SSL.com) from the [Mozilla root store](https://wiki.mozilla.org/CA), via Debian's `ca-certificates` |
 | Online Pokédex server (`server/`) | [SvelteKit](https://svelte.dev/) and [better-sqlite3](https://github.com/WiseLibs/better-sqlite3), MIT licence |
 
 TamaPoke's own code (firmware and tools) is original work by Quique Tortosa and

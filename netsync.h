@@ -29,7 +29,7 @@ class Pet;
 // The server a fresh board talks to. Change it to your own deployment before
 // building, or set it per board with SYNCURL. No trailing slash.
 #ifndef NET_DEFAULT_URL
-#define NET_DEFAULT_URL "https://dex.example.com"
+#define NET_DEFAULT_URL "https://dex.sideboard.dev"
 #endif
 
 #define NET_SSID_MAX 32

@@ -12,8 +12,10 @@ Receives each board's Pokédex and serves a shareable page for it at
 3. **Set the environment:** `PUBLIC_BASE_URL=https://dex.your-domain` (the public
    origin, used to build share links).
 4. **Add a domain** pointing at container port **3000** with HTTPS on. Dokploy's
-   Traefik issues a Let's Encrypt certificate, which is what the firmware trusts
-   (`netca.h`). A certificate from any other CA needs its root added there.
+   Traefik issues a Let's Encrypt certificate, or Cloudflare in front of it
+   serves one from Google Trust Services or SSL.com. The firmware trusts all of
+   those (`netca.h`); a certificate from any other CA needs its root added to
+   `tools/gen_netca.py`.
 5. **Point the firmware at it:** change `NET_DEFAULT_URL` in `netsync.h` before
    building, or per board with `SYNCURL https://dex.your-domain` on the serial
    console or the installer page.
