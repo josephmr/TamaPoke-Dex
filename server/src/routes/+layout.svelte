@@ -1,11 +1,17 @@
 <script>
   import Settings from '$lib/Settings.svelte';
+  import RecentTrainers from '$lib/RecentTrainers.svelte';
+  import { page } from '$app/state';
 
   let { children } = $props();
 </script>
 
 <div class="page">
   {@render children()}
+  <!-- One place for every page: a row above the footer on narrow screens,
+       floated into the right margin where there is one. Keyed on the code so
+       moving between trainers refetches and re-excludes the one on screen. -->
+  {#key page.params.code}<RecentTrainers exclude={page.params.code || ''} />{/key}
   <footer>
     TamaPoke online Pokedex &middot; a personal, non-commercial fan project.
     Sprites from the <a href="https://sprites.pmdcollab.org/">PMD SpriteCollab</a> (CC BY-NC 4.0).

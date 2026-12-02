@@ -266,3 +266,37 @@ export function publicDex(db, rawCode) {
     events,
   };
 }
+
+export const MAX_SUMMARIES = 6;
+
+// Name and current creature for a handful of share codes: the "recently
+// viewed" strip. The browser stores only the codes and asks here every time,
+// so a trainer who renamed or hatched something new shows as they are now.
+// Unknown codes (deleted, or relinked to a new code) are simply left out, in
+// the order asked. Never the id or hash, like publicDex().
+export function publicSummaries(db, rawCodes) {
+  const codes = [];
+  for (const raw of rawCodes || []) {
+    const c = normalizeCode(raw);
+    if (c && !codes.includes(c)) codes.push(c);
+    if (codes.length === MAX_SUMMARIES) break;
+  }
+  if (!codes.length) return [];
+  const rows = db.prepare(
+    `SELECT share_code, trainer, pet_json FROM devices
+      WHERE share_code IN (${codes.map(() => '?').join(',')})`
+  ).all(...codes);
+  const byCode = new Map(rows.map((r) => [r.share_code, r]));
+  const out = [];
+  for (const c of codes) {
+    const r = byCode.get(c);
+    if (!r) continue;
+    let pet = null;
+    try {
+      const p = r.pet_json ? JSON.parse(r.pet_json) : null;
+      if (p && Number.isInteger(p.dex)) pet = { dex: p.dex, shiny: !!p.shiny };
+    } catch {}
+    out.push({ code: formatCode(c), trainer: r.trainer || '', pet });
+  }
+  return out;
+}

@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import { settings } from '$lib/settings.svelte.js';
   import { DEX, speciesName, hasArt, spriteStyle, bitsFromB64, has, badgeArt, badgeStyle } from '$lib/dexdata.js';
+  import { recordView } from '$lib/recent.js';
 
   let { data } = $props();
   const d = $derived(data.dex);
@@ -11,6 +12,10 @@
   const shiny = $derived(bitsFromB64(d.shiny));
 
   const lang = $derived(settings.lang);
+
+  // Every trainer viewed joins "recently viewed", including moves from one
+  // trainer to another, where SvelteKit keeps this component and only d changes.
+  $effect(() => recordView(d.code));
   let filter = $state('all'); // all | caught | missing | shiny
 
   // The badge strip: only what has been EARNED, grouped by region. Bits 0..gyms-1

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { openDb, setBits } from '../src/lib/server/db.js';
 import {
   applySync, authenticate, countBits, hasBit, normalizeCode, parseAuth, parseSnapshot,
-  publicDex, relink, unionBits, newShareCode, SyncError,
+  publicDex, publicSummaries, relink, unionBits, newShareCode, SyncError,
 } from '../src/lib/server/sync.js';
 import { makeLimiter } from '../src/lib/server/ratelimit.js';
 
@@ -311,5 +311,52 @@ describe('migration', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('summaries (recently viewed)', () => {
+  // n devices, each with its own trainer and creature; returns their codes
+  const seed = (n) => Array.from({ length: n }, (_, i) => {
+    const id = 'a1b2c3d4e5' + (16 + i).toString(16);
+    return applySync(db, auth(id), parseSnapshot(body({ trainer: 'T' + i, pet: { dex: 10 + i, level: 5, shiny: i === 1, nick: '' } }))).shareCode;
+  });
+
+  it('answer in the order asked, skipping unknown, malformed and repeated codes', () => {
+    const [a, b, c] = seed(3);
+    const r = publicSummaries(db, [c, 'K7QM-2XRA', 'nope', a, c.toLowerCase(), b]);
+    expect(r.map((x) => x.code)).toEqual([c, a, b]);
+    expect(r.map((x) => x.trainer)).toEqual(['T2', 'T0', 'T1']);
+    expect(r[2].pet).toEqual({ dex: 11, shiny: true });
+  });
+  it('answer at most six', () => {
+    const codes = seed(8);
+    expect(publicSummaries(db, codes)).toHaveLength(6);
+  });
+  it('show the creature and name as of the latest sync', () => {
+    const [a] = seed(1);
+    expect(publicSummaries(db, [a])[0].pet.dex).toBe(10);
+    applySync(db, auth('a1b2c3d4e510'), parseSnapshot(body({ trainer: 'RED', pet: { dex: 25, level: 9, shiny: false, nick: '' } })));
+    expect(publicSummaries(db, [a])[0]).toEqual({ code: a, trainer: 'RED', pet: { dex: 25, shiny: false } });
+  });
+  it('an egg is a null pet', () => {
+    const a = applySync(db, auth(), parseSnapshot(body({ pet: null }))).shareCode;
+    expect(publicSummaries(db, [a])[0].pet).toBeNull();
+  });
+  it('never expose the id, the hash or anything but name and creature', () => {
+    const [a] = seed(1);
+    const r = publicSummaries(db, [a]);
+    expect(JSON.stringify(r)).not.toContain('a1b2c3d4e510');
+    expect(Object.keys(r[0]).sort()).toEqual(['code', 'pet', 'trainer']);
+    expect(Object.keys(r[0].pet).sort()).toEqual(['dex', 'shiny']);
+  });
+  it('a relinked code drops out and the new one answers', () => {
+    const [a] = seed(1);
+    const fresh = relink(db, auth('a1b2c3d4e510')).shareCode;
+    expect(publicSummaries(db, [a])).toEqual([]);
+    expect(publicSummaries(db, [fresh])[0].trainer).toBe('T0');
+  });
+  it('nothing asked, nothing answered', () => {
+    expect(publicSummaries(db, [])).toEqual([]);
+    expect(publicSummaries(db, undefined)).toEqual([]);
   });
 });

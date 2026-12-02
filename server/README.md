@@ -73,6 +73,13 @@ The reply is `{ "shareCode": "K7QM-2XRA", "url": "...", "caughtCount": 82, "shin
 `POST /api/v1/relink` (same headers, body ignored) issues a new share code; the
 old link stops working.
 
+`GET /api/v1/trainers?codes=K7QM-2XRA,ABCD-EFGH` (at most 6) returns
+`[{ "code", "trainer", "pet": { "dex", "shiny" } | null }]` for the codes it
+knows, in the order asked. It feeds the pages' "Recently viewed" strip: the
+browser stores only the codes it has viewed (`localStorage` `tamapoke.recent`)
+and asks here every time, so a rename or a new creature shows at once, and a
+relinked code drops out of the list.
+
 ## Admin
 
 Inside the container (Dokploy: the application's *Terminal*):
